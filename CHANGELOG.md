@@ -4,6 +4,10 @@ What changed in each Visor release. Downloads are on the [Releases](https://gith
 
 Versions are `MAJOR.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 
+## 3.17.0 (build 67) · 2026-12-03
+
+- **Music on your Cast speakers shows in the notch.** When a Chromecast, Google Nest or other Google Cast speaker or TV is playing (YouTube Music, Spotify and other apps, cast from the Mac or from your phone), the notch shows the song, artist and cover, and play/pause, skip, seek and volume control the speaker. Whichever is playing, the Mac or the speaker, is what the notch shows. macOS asks once to let Visor find devices on your network; turn it off in Settings › Media.
+
 ## 3.16.0 (build 66) · 2026-11-19
 
 - **A new Tasks window, on the Mac.** Inbox, Today, Upcoming and Completed, each with a large header and its counts; Today has a progress bar and keeps anything overdue at the top, with Move to Today. Type a date and priority as you add a task ("call the bank tomorrow 5pm !!"), and a new task lands in the list you're looking at.
