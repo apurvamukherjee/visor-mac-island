@@ -46,6 +46,8 @@ final class LockScreenPlayer: ObservableObject {
         Publishers.MergeMany(
             MusicManager.shared.$isPlaying.removeDuplicates().map { _ in () }.eraseToAnyPublisher(),
             Defaults.publisher(.lockScreenLook).map { _ in () }.eraseToAnyPublisher(),
+            MusicManager.shared.$syncedLyrics.map { _ in () }.eraseToAnyPublisher(),
+            MusicManager.shared.$isFetchingLyrics.removeDuplicates().map { _ in () }.eraseToAnyPublisher(),
             Defaults.publisher(.lockScreenKeepAwake).map { _ in () }.eraseToAnyPublisher()
         )
         // @Published fires before the value is stored; a hop reads the new one.
@@ -118,13 +120,20 @@ final class LockScreenPlayer: ObservableObject {
         SkyLightWindow(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
     }
 
-    /// Lyrics are looked up, and the display kept awake, only while the lyrics
-    /// are actually on screen.
-    private func sync() {
-        let showingLyrics = (isLocked || isPreview) && Defaults[.lockScreenLook] == .lyrics
-        MusicManager.shared.lyricsWanted = showingLyrics
+    /// The look on screen: Lyrics only once this song's synced lyrics are in,
+    /// so a song without them, or still being looked up, shows the cover alone.
+    var shownLook: LockScreenLook {
+        let music = MusicManager.shared
+        let hasLyrics = isPreview || (!music.syncedLyrics.isEmpty && !music.isFetchingLyrics)
+        return Defaults[.lockScreenLook] == .lyrics && hasLyrics ? .lyrics : .cover
+    }
 
-        let keepAwake = isLocked && showingLyrics && MusicManager.shared.isPlaying && Defaults[.lockScreenKeepAwake]
+    /// Lyrics are looked up while the Lyrics look is chosen, and the display
+    /// kept awake only while they are actually on screen.
+    private func sync() {
+        MusicManager.shared.lyricsWanted = (isLocked || isPreview) && Defaults[.lockScreenLook] == .lyrics
+
+        let keepAwake = isLocked && shownLook == .lyrics && MusicManager.shared.isPlaying && Defaults[.lockScreenKeepAwake]
         if keepAwake, awake == nil {
             awake = ProcessInfo.processInfo.beginActivity(
                 options: .idleDisplaySleepDisabled, reason: "Lyrics are playing on the lock screen"

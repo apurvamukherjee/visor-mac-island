@@ -1,12 +1,20 @@
 import Foundation
 import AppKit
+import SwiftUI
 
 @MainActor
 final class ShelfStateViewModel: ObservableObject {
     static let shared = ShelfStateViewModel()
 
     @Published private(set) var items: [ShelfItem] = [] {
-        didSet { ShelfPersistenceService.shared.save(items) }
+        didSet {
+            ShelfPersistenceService.shared.save(items)
+            // Only on the last item leaving: a file being dragged in opens
+            // the empty shelf on purpose, and that must not bounce home.
+            if items.isEmpty, !oldValue.isEmpty, VisorViewCoordinator.shared.currentView == .shelf {
+                withAnimation(.smooth) { VisorViewCoordinator.shared.currentView = .home }
+            }
+        }
     }
 
     var isEmpty: Bool { items.isEmpty }

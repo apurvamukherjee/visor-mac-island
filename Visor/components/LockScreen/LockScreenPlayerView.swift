@@ -9,13 +9,17 @@ struct LockScreenPlayerView: View {
     @EnvironmentObject private var controller: LockScreenPlayer
     @ObservedObject private var music = MusicManager.shared
     @ObservedObject private var timer = TimerManager.shared
-    @Default(.lockScreenLook) private var look
+    @Default(.lockScreenLook) private var preferredLook
+    private var look: LockScreenLook { controller.shownLook }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var layout: LockScreenLayout { LockScreenLayout(size: screenSize, look: look) }
     private func scaled(_ value: CGFloat) -> CGFloat { layout.scaled(value) }
 
     private var hasMedia: Bool { music.isPlaying || !music.isPlayerIdle || controller.isPreview }
+    /// With no lyrics there is nothing to switch to, and a click would only
+    /// turn the Lyrics look off for the songs that do have them.
+    private var canSwitch: Bool { look == .lyrics || preferredLook == .cover }
     private var move: Animation? { reduceMotion ? nil : .spring(duration: 0.8, bounce: 0.16) }
 
     var body: some View {
@@ -53,11 +57,11 @@ struct LockScreenPlayerView: View {
             .overlay {
                 Color.clear
                     .contentShape(Rectangle())
-                    .onTapGesture { look = look.next }
+                    .onTapGesture { if canSwitch { preferredLook = look.next } }
                     .accessibilityElement()
                     .accessibilityLabel("Cover")
-                    .accessibilityHint(look == .cover ? "Shows the lyrics" : "Hides the lyrics")
-                    .accessibilityAddTraits(.isButton)
+                    .accessibilityHint(canSwitch ? (look == .cover ? "Shows the lyrics" : "Hides the lyrics") : "")
+                    .accessibilityAddTraits(canSwitch ? .isButton : [])
             }
             .shadow(color: .black.opacity(0.4), radius: side * 0.09, y: side * 0.05)
             // Paused, the cover steps back.

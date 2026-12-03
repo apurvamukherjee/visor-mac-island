@@ -29,6 +29,7 @@ struct LockScreenSettings: View {
             } footer: {
                 Text(
                     "On the lock screen, click the cover to switch between Cover and Lyrics. "
+                        + "A song without synced lyrics shows the cover. "
                         + "The background shows behind the cover and the lyrics."
                 )
                 .font(.caption)

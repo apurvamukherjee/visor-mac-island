@@ -8,7 +8,8 @@ struct LockScreenStageView: View {
 
     @EnvironmentObject private var controller: LockScreenPlayer
     @ObservedObject private var music = MusicManager.shared
-    @Default(.lockScreenLook) private var look
+    @Default(.lockScreenLook) private var preferredLook
+    private var look: LockScreenLook { controller.shownLook }
     @Default(.lockScreenLyricHighlight) private var highlight
     @Default(.lockScreenBackdrop) private var backdrop
     @Default(.lockScreenLyricsAlbumColor) private var albumColor
