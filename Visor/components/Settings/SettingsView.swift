@@ -501,6 +501,11 @@ struct Media: View {
                         Text(controller.rawValue).tag(controller)
                     }
                 }
+                if mediaController == .nowPlaying {
+                    Defaults.Toggle(key: .castPlayback) {
+                        Text("Show music playing on Chromecast and Google Cast speakers")
+                    }
+                }
             } header: {
                 Text("Media Source")
             } footer: {

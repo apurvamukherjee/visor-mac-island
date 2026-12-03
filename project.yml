@@ -64,6 +64,9 @@ targets:
         NSLocationWhenInUseUsageDescription: "Visor uses your approximate location to show the weather beside the calendar."
         NSDesktopFolderUsageDescription: "Visor catches new screenshots saved here and puts them on the shelf."
         NSDocumentsFolderUsageDescription: "Visor catches new screenshots saved here and puts them on the shelf."
+        NSLocalNetworkUsageDescription: "Visor finds Chromecast and Google Cast speakers on your network to show what they're playing."
+        NSBonjourServices:
+          - _googlecast._tcp
 schemes:
   Visor:
     build:

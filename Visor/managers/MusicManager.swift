@@ -15,8 +15,10 @@ class MusicManager: ObservableObject {
     private var controllerCancellables = Set<AnyCancellable>()
     private var debounceIdleTask: Task<Void, Never>?
 
-    // Active controller
+    /// Where controls go: the chosen source, or the cast while one is shown.
     private var activeController: (any MediaControllerProtocol)?
+    private var sourceController: (any MediaControllerProtocol)?
+    private var castController: CastController?
 
     // Published properties for UI
     @Published var songTitle: String = "I'm Handsome"
@@ -66,7 +68,7 @@ class MusicManager: ObservableObject {
     // MARK: - Initialization
     init() {
         // Listen for changes to the default controller preference
-        Defaults.publisher(.mediaController, options: [])
+        Defaults.publisher(keys: .mediaController, .castPlayback, options: [])
             .sink { [weak self] _ in
                 self?.setActiveControllerBasedOnPreference()
             }
@@ -84,51 +86,59 @@ class MusicManager: ObservableObject {
         cancellables.removeAll()
         controllerCancellables.removeAll()
 
-        // Release active controller
         activeController = nil
+        sourceController = nil
+        castController = nil
     }
 
     // MARK: - Setup Methods
-    // Visor: every controller's init succeeds, so this returns one directly
-    // and the Apple Music fallback for a failed creation could never run.
-    private func createController(for type: MediaControllerType) -> any MediaControllerProtocol {
-        // Cleanup previous controller
-        if activeController != nil {
-            controllerCancellables.removeAll()
-            activeController = nil
-        }
-
+    private func setActiveControllerBasedOnPreference() {
+        controllerCancellables.removeAll()
+        let type = Defaults[.mediaController]
         let controller: any MediaControllerProtocol = switch type {
         case .nowPlaying: NowPlayingController()
         case .appleMusic: AppleMusicController()
         case .spotify: SpotifyController()
         }
+        let cast = type == .nowPlaying && Defaults[.castPlayback] ? CastController() : nil
+        sourceController = controller
+        castController = cast
 
-        // Set up state observation for the new controller
+        let castStates: AnyPublisher<PlaybackState?, Never> = cast.map {
+            $0.playbackStatePublisher.map(Optional.some).eraseToAnyPublisher()
+        } ?? Just(nil).eraseToAnyPublisher()
+
         controller.playbackStatePublisher
+            .combineLatest(castStates)
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] state in
-                guard let self = self,
-                      self.activeController === controller else { return }
-                self.updateFromPlaybackState(state)
+            .sink { [weak self] local, remote in
+                guard let self, self.sourceController === controller else { return }
+                if let cast, let remote, Self.prefersCast(local: local, cast: remote) {
+                    self.route(to: cast)
+                    self.updateFromPlaybackState(remote)
+                } else {
+                    self.route(to: controller)
+                    self.updateFromPlaybackState(local)
+                }
             }
             .store(in: &controllerCancellables)
 
-        return controller
-    }
-
-    private func setActiveControllerBasedOnPreference() {
-        setActiveController(createController(for: Defaults[.mediaController]))
-    }
-
-    private func setActiveController(_ controller: any MediaControllerProtocol) {
-        // Set new active controller
-        activeController = controller
-
-        self.canFavoriteTrack = controller.supportsFavorite
-
-        // Get current state from active controller
+        route(to: controller)
         forceUpdate()
+    }
+
+    /// Whichever is playing is shown; when both or neither are, the one that
+    /// changed last. An empty cast never hides the Mac's own track.
+    private static func prefersCast(local: PlaybackState, cast: PlaybackState) -> Bool {
+        guard !cast.title.isEmpty else { return false }
+        if local.isPlaying != cast.isPlaying { return cast.isPlaying }
+        return cast.lastUpdated > local.lastUpdated
+    }
+
+    private func route(to controller: any MediaControllerProtocol) {
+        guard activeController !== controller else { return }
+        activeController = controller
+        canFavoriteTrack = controller.supportsFavorite
     }
 
     // MARK: - Update Methods
