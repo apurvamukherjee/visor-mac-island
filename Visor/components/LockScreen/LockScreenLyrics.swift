@@ -59,9 +59,6 @@ struct LockScreenLyrics: View, Equatable {
             .frame(width: column.size.width - 2 * bleed, alignment: .leading)
             .padding(.horizontal, bleed)
         }
-        // Wider than the column by the bleed, so the clip and the fade below
-        // sit clear of the words while the words stay where the column puts them.
-        .padding(.horizontal, -bleed)
         .font(.system(size: fontSize, weight: .bold))
         .clipped()
         .mask(LinearGradient(
@@ -71,6 +68,11 @@ struct LockScreenLyrics: View, Equatable {
             ],
             startPoint: .top, endPoint: .bottom
         ))
+        // Wider than the column by the bleed, so the clip and the fade above
+        // sit clear of the words while the words stay where the column puts them.
+        // It has to come after them: a clip or mask cuts at the bounds of the
+        // view it wraps, and the negative padding brings those bounds back in.
+        .padding(.horizontal, -bleed)
         .shadow(color: .black.opacity(0.3), radius: 8 * unit)
     }
 
