@@ -51,8 +51,8 @@ struct LockScreenSettings: View {
                 Text("Lyrics")
             } footer: {
                 Text(
-                    "Lyrics come from LRCLIB. The song's title and artist are sent to look them up, "
-                        + "and only while the lyrics are showing."
+                    "Lyrics come from LRCLIB and YouTube Music. "
+                        + "The song's title and artist are sent to look them up, and only while the lyrics are showing."
                 )
                 .font(.caption)
                 .foregroundStyle(.secondary)

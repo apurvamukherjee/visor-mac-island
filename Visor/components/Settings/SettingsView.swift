@@ -565,7 +565,11 @@ struct Media: View {
             } header: {
                 Text("Media controls")
             }  footer: {
-                Text("Customize which controls appear in the music player. Volume expands when active.")
+                Text(
+                    "Customize which controls appear in the music player. Volume expands when active. "
+                        + "When a player sends a small cover, as browsers do for YouTube Music, the song's title "
+                        + "and artist are sent to YouTube Music to fetch a sharper one."
+                )
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

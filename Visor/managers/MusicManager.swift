@@ -56,6 +56,9 @@ class MusicManager: ObservableObject {
     private var lastArtworkBundleIdentifier: String?
     // Visor: the track whose lyrics were last requested. See fetchLyricsIfAvailable.
     private var lastLyricsKey: String?
+    /// A sharper cover found for a song whose player sent a small one. Later
+    /// events for the same song resend the small one; this keeps it out.
+    private var sharpCover: (key: String, image: NSImage)?
     /// True while the lock screen is showing lyrics, so they are fetched even
     /// with the notch's lyric line off. Nothing is looked up until then.
     var lyricsWanted = false {
@@ -170,7 +173,7 @@ class MusicManager: ObservableObject {
         // Handle artwork and visual transitions for changed content
         if hasContentChange {
             if artworkChanged, let artwork = state.artwork {
-                self.updateArtwork(artwork)
+                self.updateArtwork(artwork, title: state.title, artist: state.artist)
             } else if state.artwork == nil {
                 // Try to use app icon if no artwork but track changed
                 if let appIconImage = AppIconAsNSImage(for: state.bundleIdentifier) {
@@ -318,77 +321,32 @@ class MusicManager: ObservableObject {
         }
     }
 
-    private func normalizedQuery(_ string: String) -> String {
-        string
-            .folding(options: .diacriticInsensitive, locale: .current)
-            .replacingOccurrences(of: "\u{FFFD}", with: "")
-    }
-
-    private struct LRCLibResult: Decodable {
-        let plainLyrics: String?
-        let syncedLyrics: String?
-        let duration: Double?
-    }
-
-    // Visor: every exit publishes through the defer, so a failed lookup also
-    // clears the previous song's synced lyrics, which lyricLine prefers.
-    // URLComponents encodes "&" in a name, which .urlQueryAllowed did not.
-    // A reply that lands after the track changed is dropped: it would put the
-    // last song's words under this one.
+    // Visor: a reply that lands after the track changed is dropped: it would
+    // put the last song's words under this one.
     @MainActor
     private func fetchLyricsFromWeb(title: String, artist: String, duration: TimeInterval, plain known: String = "") async {
         let requestedKey = lastLyricsKey
-        var plain = known
-        var synced = ""
-        defer {
-            if requestedKey == lastLyricsKey {
-                currentLyrics = plain.isEmpty ? synced : plain
-                isFetchingLyrics = false
-                syncedLyrics = synced.isEmpty ? [] : parseLRC(synced)
-            }
-        }
-
-        // LRCLIB simple search (no auth)
-        var components = URLComponents(string: "https://lrclib.net/api/search")
-        components?.queryItems = [
-            URLQueryItem(name: "track_name", value: normalizedQuery(title)),
-            URLQueryItem(name: "artist_name", value: normalizedQuery(artist)),
-        ]
-        guard let url = components?.url,
-              let (data, response) = try? await URLSession.shared.data(from: url),
-              (response as? HTTPURLResponse)?.statusCode == 200,
-              let results = try? JSONDecoder().decode([LRCLibResult].self, from: data) else { return }
-
-        // Visor: the search also returns live cuts and covers, whose timestamps
-        // drift from this recording. Of the entries that are synced, the one
-        // nearest this track's length is the one that fits.
-        let timed = results.filter { $0.syncedLyrics?.isEmpty == false }
-        let nearest = duration > 0
-            ? timed.min { abs(($0.duration ?? 0) - duration) < abs(($1.duration ?? 0) - duration) }
-            : timed.first
-        guard let best = nearest ?? results.first else { return }
-
-        // Prefer plain lyrics (syncedLyrics may also be present)
-        if plain.isEmpty {
-            plain = best.plainLyrics?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        }
-        synced = best.syncedLyrics?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let found = await LyricsSearch.lyrics(title: title, artist: artist, duration: duration)
+        guard requestedKey == lastLyricsKey else { return }
+        let plain = known.isEmpty ? found.plain : known
+        currentLyrics = plain.isEmpty ? found.synced.map(\.text).joined(separator: "\n") : plain
+        syncedLyrics = found.synced
+        isFetchingLyrics = false
     }
 
-    // MARK: - Synced lyrics helpers
-    // Visor: compiled once rather than once per lyric line.
-    // Match [mm:ss.xx] or [m:ss]
-    private static let lrcTimestamp = #/\[(\d{1,2}):(\d{2})(?:\.(\d{1,2}))?\]/#
-
-    private func parseLRC(_ lrc: String) -> [(time: Double, text: String)] {
-        lrc.split(separator: "\n").compactMap { line -> (time: Double, text: String)? in
-            guard let match = line.firstMatch(of: Self.lrcTimestamp) else { return nil }
-            let (_, minutes, seconds, centis) = match.output
-            let time = (Double(minutes) ?? 0) * 60 + (Double(seconds) ?? 0) + (centis.flatMap { Double($0) } ?? 0) / 100.0
-            let text = line[match.range.upperBound...].trimmingCharacters(in: .whitespaces)
-            return text.isEmpty ? nil : (time, text)
-        }
-        .sorted { $0.time < $1.time }
+    /// Browsers hand over YouTube Music's cover at a few hundred pixels, which
+    /// blurs on the lock screen. Its catalog has the same cover at 1200.
+    @MainActor
+    private func sharpenCover(title: String, artist: String) async {
+        let query = LyricsSearch.clean(title: title, artist: artist)
+        guard let song = await YouTubeMusic.song(title: query.title, artist: query.artist, duration: songDuration),
+              let (data, response) = try? await URLSession.shared.data(from: song.cover),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let image = NSImage.downsampled(from: data, maxPixelSize: 1024),
+              songTitle == title, artistName == artist else { return }
+        sharpCover = ("\(title)|\(artist)", image)
+        usingAppIconForArtwork = false
+        updateAlbumArt(newAlbumArt: image)
     }
 
     func lyricLine(at elapsed: Double) -> String {
@@ -397,7 +355,8 @@ class MusicManager: ObservableObject {
         return (syncedLyrics.last { $0.time <= elapsed } ?? first).text
     }
 
-    private func updateArtwork(_ artworkData: Data) {
+    private func updateArtwork(_ artworkData: Data, title: String, artist: String) {
+        if let sharp = sharpCover, sharp.key == "\(title)|\(artist)" { return }
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self = self else { return }
 
@@ -405,8 +364,12 @@ class MusicManager: ObservableObject {
             // screen's, on a 5K display. At 600 it was stretched there.
             if let artworkImage = NSImage.downsampled(from: artworkData, maxPixelSize: 1024) {
                 DispatchQueue.main.async { [weak self] in
-                    self?.usingAppIconForArtwork = false
-                    self?.updateAlbumArt(newAlbumArt: artworkImage)
+                    guard let self else { return }
+                    self.usingAppIconForArtwork = false
+                    self.updateAlbumArt(newAlbumArt: artworkImage)
+                    if max(artworkImage.size.width, artworkImage.size.height) < 600 {
+                        Task { @MainActor in await self.sharpenCover(title: title, artist: artist) }
+                    }
                 }
             }
         }

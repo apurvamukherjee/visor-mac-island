@@ -3,10 +3,10 @@ name: macOS
 on:
   push:
     branches: [main]
-    paths: [Visor/**, scripts/check-lyric-timing.swift, scripts/check-task-lists.swift, scripts/check-cast-frame.swift, project.yml, Visor.entitlements, .swiftlint.yml, .github/workflows/macos.yml]
+    paths: [Visor/**, scripts/check-lyric-timing.swift, scripts/check-task-lists.swift, scripts/check-cast-frame.swift, scripts/check-lyrics-search.swift, project.yml, Visor.entitlements, .swiftlint.yml, .github/workflows/macos.yml]
   pull_request:
     branches: [main]
-    paths: [Visor/**, scripts/check-lyric-timing.swift, scripts/check-task-lists.swift, scripts/check-cast-frame.swift, project.yml, Visor.entitlements, .swiftlint.yml, .github/workflows/macos.yml]
+    paths: [Visor/**, scripts/check-lyric-timing.swift, scripts/check-task-lists.swift, scripts/check-cast-frame.swift, scripts/check-lyrics-search.swift, project.yml, Visor.entitlements, .swiftlint.yml, .github/workflows/macos.yml]
   workflow_dispatch:
 
 permissions:
@@ -26,6 +26,8 @@ jobs:
       - run: swiftc -parse-as-library Visor/models/TaskList.swift Visor/models/ReminderMapping.swift Visor/models/QuickEntry.swift scripts/check-task-lists.swift -o /tmp/check-task-lists && /tmp/check-task-lists
       # And the Cast message encoding the Chromecast source speaks.
       - run: swiftc -parse-as-library Visor/MediaControllers/CastFrame.swift scripts/check-cast-frame.swift -o /tmp/check-cast-frame && /tmp/check-cast-frame
+      # And the clean-up of the title and artist a lyrics search is sent.
+      - run: swiftc -parse-as-library Visor/managers/LyricsSearch.swift Visor/managers/YouTubeMusic.swift scripts/check-lyrics-search.swift -o /tmp/check-lyrics-search && /tmp/check-lyrics-search
       - run: xcodegen generate
       # CI has no signing identity; this only checks that the app compiles.
       - run: xcodebuild -scheme Visor -configuration Debug CODE_SIGNING_ALLOWED=NO build -quiet
