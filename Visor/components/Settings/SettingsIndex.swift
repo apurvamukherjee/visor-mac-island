@@ -84,6 +84,8 @@ enum SettingsIndex {
         SettingEntry(id: "quickShareProvider", title: "Quick Share Service", pane: .shelf),
         SettingEntry(id: "captureBrowserPage", title: "Bring the browser's page along", pane: .shortcuts, keywords: "capture task browser url safari chrome"),
         SettingEntry(id: "devTab", title: "Dev tab in the notch", pane: .developer, keywords: "developer dev tab agents claude codex servers ports localhost"),
+        SettingEntry(id: "shellHook", title: "Show long-running commands in the notch", pane: .developer,
+                     keywords: "terminal shell zsh command visor run build long"),
         SettingEntry(id: "useCustomAccentColor", title: "Accent color", pane: .advanced, keywords: "accent color tint"),
         SettingEntry(id: "enableShadow", title: "Enable window shadow", pane: .advanced),
         SettingEntry(id: "cornerRadiusScaling", title: "Corner radius scaling", pane: .advanced),

@@ -7,6 +7,8 @@ struct DeveloperSettings: View {
     @State private var toolLink = AgentConnectors.installedLink
     @State private var claude = AgentConnectors.isClaudeConnected
     @State private var codex = AgentConnectors.isCodexConnected
+    @State private var shellHook = AgentConnectors.isShellHookOn
+    @State private var shellChanged = false
     @State private var codexLine: String?
     @State private var error: String?
 
@@ -32,10 +34,29 @@ struct DeveloperSettings: View {
                     Text(toolLink.map { "Installed at \($0.path)" } ?? "Lets scripts and agents talk to the notch.")
                 }
                 if let toolLink, !AgentConnectors.isOnPath {
-                    snippet("export PATH=\"\(toolLink.deletingLastPathComponent().path):$PATH\"",
-                            caption: "Add this to your ~/.zshrc so your shell finds it:")
+                    if AgentConnectors.usesZsh {
+                        LabeledContent {
+                            Button("Add to ~/.zshrc") { act { try AgentConnectors.addToPath() } }
+                        } label: {
+                            Text("Your shell can't find it yet")
+                        }
+                    } else {
+                        snippet("export PATH=\"\(toolLink.deletingLastPathComponent().path):$PATH\"",
+                                caption: "Add this to your shell's startup file so it finds visor:")
+                    }
                 }
-                snippet("visor run -- npm test", caption: "Show a command's progress, and how it ended, in the notch:")
+                if AgentConnectors.usesZsh {
+                    Toggle(isOn: Binding(get: { shellHook }, set: { enabled in act { try AgentConnectors.setShellHook(enabled) } })) {
+                        Text("Show long-running commands in the notch")
+                        Text("Any command in the terminal that runs past 10 seconds shows here, then how it ended. Adds a line to ~/.zshrc.")
+                    }
+                    .settingAnchor("shellHook")
+                }
+                if shellChanged {
+                    Label("Open a new terminal tab for this to take effect.", systemImage: "info.circle")
+                        .foregroundStyle(.secondary)
+                }
+                snippet("visor run -- npm test", caption: "Show any command's progress, however short, and how it ended:")
             } header: {
                 Text("Command line")
             } footer: {
@@ -111,12 +132,15 @@ struct DeveloperSettings: View {
     }
 
     private func act(_ change: () throws -> Void) {
+        let before = try? Data(contentsOf: AgentConnectors.zshrc)
         do {
             try change()
             error = nil
         } catch {
             self.error = error.localizedDescription
         }
+        shellChanged = shellChanged || before != (try? Data(contentsOf: AgentConnectors.zshrc))
+        shellHook = AgentConnectors.isShellHookOn
         toolLink = AgentConnectors.installedLink
         claude = AgentConnectors.isClaudeConnected
         codex = AgentConnectors.isCodexConnected

@@ -14,6 +14,7 @@ usage:
   visor task <text…>            e.g. visor task review the PR tomorrow 10am !!
   visor open [home|shelf|dev]
   visor peek | visor join | visor settings [pane]
+  visor shell-init zsh          in ~/.zshrc: eval "$(visor shell-init zsh)" reports long commands
 """
 
 func fail(_ message: String) -> Never {
@@ -179,15 +180,64 @@ func run(_ raw: ArraySlice<String>) -> Never {
 
     let status = process.terminationReason == .uncaughtSignal ? 128 + process.terminationStatus : process.terminationStatus
     let seconds = Int(Date().timeIntervalSince(started).rounded())
+    ended(id: id, title: title, status: status, seconds: seconds, sound: args.flags.contains("sound"))
+    exit(status)
+}
+
+func ended(id: String, title: String, status: Int32, seconds: Int, sound: Bool) {
     let took = seconds < 60 ? "\(seconds)s" : "\(seconds / 60)m \(seconds % 60)s"
     let ok = status == 0
     send(.progress(id: id, progress: ok ? .done : .failed, title: ok ? "\(title) · \(took)" : "\(title) · failed (\(status)) · \(took)"))
     // A quick success needs no banner; a failure or a long run does.
     if !ok || seconds >= 10 {
         send(.notify(title: ok ? "Done: \(title)" : "Failed: \(title)", subtitle: ok ? took : "exit \(status) · \(took)",
-                     symbol: nil, style: ok ? .success : .error, sound: args.flags.contains("sound")))
+                     symbol: nil, style: ok ? .success : .error, sound: sound))
     }
-    exit(status)
+}
+
+// MARK: - Shell hook
+
+/// Full-screen and interactive programs: a long run of these is someone at work, not a job to report.
+let interactive = [
+    "vim", "nvim", "vi", "nano", "emacs", "hx", "micro", "less", "more", "man", "ssh", "mosh", "telnet",
+    "top", "htop", "btop", "watch", "tail", "tmux", "screen", "zellij", "fzf", "lazygit", "tig",
+    "claude", "codex", "python", "python3", "ipython", "node", "bun", "deno", "irb", "ruby", "swift",
+    "psql", "mysql", "sqlite3", "redis-cli", "mongosh", "ghci", "lua", "R", "su", "visor",
+]
+
+func zshQuoted(_ text: String) -> String {
+    "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'"
+}
+
+/// The zsh code `eval "$(visor shell-init zsh)"` runs: any command still going after
+/// 10 seconds shows as busy, then how it ended, without typing `visor run --`.
+func shellInit() -> String {
+    let arg0 = CommandLine.arguments[0]
+    let tool = zshQuoted(arg0.contains("/") ? arg0 : "visor")
+    return """
+    zmodload zsh/datetime 2>/dev/null
+    typeset -ga _visor_skip=(\(interactive.map(zshQuoted).joined(separator: " ")))
+    typeset -g _visor_cmd= _visor_start= _visor_timer=
+    _visor_preexec() {
+      [[ -n $1 ]] || return
+      local first=${${(z)1}[1]}
+      (( ${_visor_skip[(Ie)${first:t}]} )) && return
+      _visor_cmd=$1 _visor_start=$EPOCHSECONDS
+      # Report only once it has run a while; precmd cancels this if it ends first.
+      ( sleep 10 && \(tool) progress busy --id "shell-$$" --title "$1" ) &!
+      _visor_timer=$!
+    }
+    _visor_precmd() {
+      local st=$?
+      [[ -z $_visor_cmd ]] && return
+      # A timer that's already gone has fired, so the notch is showing this command.
+      kill $_visor_timer 2>/dev/null || \(tool) shell-end $st $(( EPOCHSECONDS - _visor_start )) "shell-$$" "$_visor_cmd" &!
+      _visor_cmd=
+    }
+    autoload -Uz add-zsh-hook
+    add-zsh-hook preexec _visor_preexec
+    add-zsh-hook precmd _visor_precmd
+    """
 }
 
 // MARK: - Main
@@ -241,6 +291,14 @@ case "join":
     send(.joinMeeting)
 case "settings":
     send(.settings(pane: rest.first, anchor: nil))
+case "shell-init":
+    guard rest.first == "zsh" else { fail("shell-init supports zsh") }
+    print(shellInit())
+case "shell-end":
+    // Sent by the shell-init hook: <status> <seconds> <id> <command…>
+    let parts = Array(rest)
+    guard parts.count >= 4, let status = Int32(parts[0]), let seconds = Int(parts[1]) else { fail("shell-end is for the shell hook") }
+    ended(id: parts[2], title: parts[3...].joined(separator: " "), status: status, seconds: seconds, sound: false)
 case "help", "-h", "--help":
     print(usage)
 default:

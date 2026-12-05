@@ -35,9 +35,17 @@ enum AgentConnectors {
 
     static var isOnPath: Bool {
         guard let link = installedLink else { return false }
-        let path = ProcessInfo.processInfo.environment["PATH"] ?? ""
-        // A GUI app's PATH is launchd's, not the shell's; ~/.local/bin is only known to be on it if it shows here.
-        return link.deletingLastPathComponent().path == "/usr/local/bin" || path.split(separator: ":").contains { $0 == link.deletingLastPathComponent().path }
+        return pathFinds(link, in: zshrcText)
+    }
+
+    /// Whether a new shell finds `link`: a GUI app's PATH is launchd's, not the
+    /// shell's, so ~/.zshrc (the given text of it) has to say so too.
+    private static func pathFinds(_ link: URL, in startup: String) -> Bool {
+        let folder = link.deletingLastPathComponent().path
+        let launchd = (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").contains { $0 == folder }
+        guard folder != "/usr/local/bin", !launchd else { return true }
+        guard usesZsh else { return false }
+        return [folder, "$HOME/.local/bin", "${HOME}/.local/bin", "~/.local/bin"].contains { startup.contains($0) }
     }
 
     @discardableResult
@@ -55,6 +63,7 @@ enum AgentConnectors {
             throw ConnectorError("\(link.path) already exists and isn't Visor's. Move it, then try again.")
         }
         try manager.createSymbolicLink(at: link, withDestinationURL: helperURL)
+        try writeShellBlock(link: link, hook: isShellHookOn)
         Defaults[.devTab] = true
         return link
     }
@@ -62,6 +71,59 @@ enum AgentConnectors {
     static func uninstallTool() throws {
         guard let installedLink else { return }
         try FileManager.default.removeItem(at: installedLink)
+        try writeShellBlock(link: nil, hook: false)
+    }
+
+    // MARK: - Shell (~/.zshrc)
+
+    /// The block is written only for zsh, the shell macOS sets up by default; other shells get the snippet to paste.
+    static let usesZsh: Bool = {
+        guard let entry = getpwuid(getuid()), let shell = entry.pointee.pw_shell else { return false }
+        return String(cString: shell).hasSuffix("/zsh")
+    }()
+
+    static var zshrc: URL {
+        // Dotfile managers keep ~/.zshrc as a link; write through it rather than over it.
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".zshrc").resolvingSymlinksInPath()
+    }
+
+    private static var zshrcText: String {
+        (try? String(contentsOf: zshrc, encoding: .utf8)) ?? ""
+    }
+
+    static var isShellHookOn: Bool {
+        ShellBlock.lines(in: zshrcText).contains { $0.contains("shell-init") }
+    }
+
+    /// For a tool installed before Visor wrote ~/.zshrc itself.
+    static func addToPath() throws {
+        try writeShellBlock(link: installedLink, hook: isShellHookOn)
+    }
+
+    /// Long-running commands in any zsh report to the notch on their own (see `visor shell-init`).
+    static func setShellHook(_ enabled: Bool) throws {
+        try writeShellBlock(link: enabled ? installTool() : installedLink, hook: enabled)
+    }
+
+    /// Rewrites Visor's block in ~/.zshrc: the PATH line when nothing else in the
+    /// file already puts the tool's folder on it, and the hook when it's on.
+    private static func writeShellBlock(link: URL?, hook: Bool) throws {
+        guard usesZsh else { return }
+        let text = zshrcText
+        var lines: [String] = []
+        if let link {
+            if !pathFinds(link, in: ShellBlock.outside(text)) {
+                lines.append("export PATH=\"\(link.deletingLastPathComponent().path):$PATH\"")
+            }
+            if hook {
+                let tool = shellQuoted(link.path)
+                lines.append("[[ -x \(tool) ]] && eval \"$(\(tool) shell-init zsh)\"")
+            }
+        }
+        let updated = ShellBlock.replacing(in: text, with: lines)
+        guard updated != text else { return }
+        try backup(zshrc)
+        try updated.write(to: zshrc, atomically: true, encoding: .utf8)
     }
 
     // MARK: - Claude Code
