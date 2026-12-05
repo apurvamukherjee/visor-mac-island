@@ -4,6 +4,11 @@ What changed in each Visor release. Downloads are on the [Releases](https://gith
 
 Versions are `MAJOR.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 
+## 3.18.0 (build 69) · 2026-12-05
+
+- **Lyrics for many more songs.** Visor now searches YouTube Music alongside LRCLIB and keeps whichever synced lyrics match the song's length, so songs LRCLIB is missing, or has only for a live or extended cut, now get lyrics that line up with the song. Songs played as YouTube videos are found too: "Artist - Song (Official Video) | credits" titles and "ArtistVEVO" channel names are cleaned before the search. Hindi and Arabic titles are searched as written. Going back to a song shows its lyrics instantly.
+- **A sharp cover on the lock screen for YouTube Music.** Browsers send YouTube Music's cover at a few hundred pixels, which blurred on the lock screen. Visor now fetches the same cover from YouTube Music at 1200 pixels.
+
 ## 3.17.1 (build 68) · 2026-12-03
 
 - **Back to the music when the shelf empties.** Once the last screenshot or file is cleared, removed or dragged out, the notch goes back to the home page instead of staying on an empty shelf.
