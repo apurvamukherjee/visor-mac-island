@@ -4,6 +4,10 @@ What changed in each Visor release. Downloads are on the [Releases](https://gith
 
 Versions are `MAJOR.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 
+## 4.1.1 (build 76) · 2026-12-06
+
+- **The Dev tab opens smoothly.** Opening the notch on the Dev tab, or switching to it, stuttered for a moment while the tab worked out whether each list needed to scroll. It now settles that without holding up the animation, so the Dev tab opens as smoothly as Home.
+
 ## 4.1.0 (build 75) · 2026-12-06
 
 - **Your headphones and speaker, drawn in 3D.** When a Marshall Major IV, OnePlus Buds or a JBL soundbar connects, the notch opens on a detailed model of it with the brand's own look. The Marshall unfolds beside its script wordmark and MAJOR IV badge, with a battery ring. The OnePlus case opens and the buds spin out of it, next to the red 1+ mark and the model name, then the left, right and case batteries fill. The JBL bar glides in, powers on and thumps three bass notes, with an orange equaliser keeping time. The model number comes from the device's own name, such as Buds 3 or SB510.
