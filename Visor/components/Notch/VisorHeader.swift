@@ -54,7 +54,7 @@ struct VisorHeader: View {
                     } else if isChoosingTimer {
                         timerPresets
                     } else {
-                        if Defaults[.showTimer] {
+                        if Defaults[.showTimer] || timer.isAlerting {
                             timerControl
                         }
                         if Defaults[.showMirror] {
@@ -85,6 +85,7 @@ struct VisorHeader: View {
                 }
             }
             .font(.system(.headline, design: .rounded))
+            .animation(.smooth, value: timer.isAlerting)
             .frame(maxWidth: .infinity, alignment: .trailing)
             .opacity(vm.notchState == .closed ? 0 : 1)
             .zIndex(2)
@@ -95,7 +96,14 @@ struct VisorHeader: View {
     // Visor: a running timer shows its countdown; tapping it cancels.
     @ViewBuilder
     private var timerControl: some View {
-        if let start = timer.startDate, let end = timer.endDate {
+        if timer.isAlerting {
+            TimerAlertView(compact: true)
+                .padding(.leading, 10)
+                .padding(.trailing, 2)
+                .frame(height: 30)
+                .background(Capsule().fill(.orange.opacity(0.2)))
+                .transition(.scale(scale: 0.85).combined(with: .opacity))
+        } else if let start = timer.startDate, let end = timer.endDate {
             Button {
                 timer.cancel()
             } label: {

@@ -47,11 +47,18 @@ struct LockScreenPlayerView: View {
     private var cover: some View {
         let side = scaled(LockScreenLayout.coverSide)
         let shape = RoundedRectangle(cornerRadius: side * 0.07, style: .continuous)
-        return Image(nsImage: music.albumArt)
-            .resizable()
-            .interpolation(.high)
-            .scaledToFill()
+        return ZStack {
+            // A new cover, or the sharp one replacing a player's blurry thumbnail, fades in over the old.
+            Image(nsImage: music.albumArt)
+                .resizable()
+                .interpolation(.high)
+                .scaledToFill()
+                .frame(width: side, height: side)
+                .id(ObjectIdentifier(music.albumArt))
+                .transition(.opacity)
+        }
             .frame(width: side, height: side)
+            .animation(.easeInOut(duration: 0.45), value: ObjectIdentifier(music.albumArt))
             .clipShape(shape)
             .overlay { shape.strokeBorder(.white.opacity(0.14), lineWidth: 1) }
             .overlay {

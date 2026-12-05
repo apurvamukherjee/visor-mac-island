@@ -269,6 +269,7 @@ struct ContentView: View {
                         value: vm.notchState
                     )
                     .animation(.smooth, value: gestureProgress)
+                    .animation(animationSpring, value: timer.isAlerting)
                     .contentShape(Rectangle())
                     .onHover { hovering in
                         handleHover(hovering)
@@ -475,7 +476,12 @@ struct ContentView: View {
                           }
                       }
 
-                      if isPeeking && vm.notchState == .closed, let line = peekLine {
+                      if timer.isAlerting && vm.notchState == .closed && !vm.hideOnClosed {
+                          TimerAlertView()
+                              .padding(.top, 4)
+                              .padding(.bottom, 12)
+                              .transition(.scale(scale: 0.85, anchor: .top).combined(with: .opacity))
+                      } else if isPeeking && vm.notchState == .closed, let line = peekLine {
                           PeekLineView(line)
                               .padding(.bottom, 10)
                               .transition(.opacity.combined(with: .move(edge: .top)))
@@ -487,6 +493,7 @@ struct ContentView: View {
                       && !vm.hideOnClosed && Defaults[.sneakPeekStyles] == .standard)
                   || (coordinator.sneakPeek.show && (coordinator.sneakPeek.type != .music) && (vm.notchState == .closed))
                   || (isPeeking && vm.notchState == .closed)
+                  || (timer.isAlerting && vm.notchState == .closed && !vm.hideOnClosed)
               ) { view in
                   view
                       .fixedSize()
@@ -666,8 +673,10 @@ struct ContentView: View {
                 haptics.toggle()
             }
 
+            // A timer alert holds the notch closed, so its buttons can be reached.
             guard vm.notchState == .closed,
                   !coordinator.sneakPeek.show,
+                  !timer.isAlerting,
                   Defaults[.openNotchOnHover] else { return }
 
             hoverTask = Task {
@@ -675,7 +684,8 @@ struct ContentView: View {
                 guard !Task.isCancelled,
                       vm.notchState == .closed,
                       isHovering,
-                      !coordinator.sneakPeek.show else { return }
+                      !coordinator.sneakPeek.show,
+                      !timer.isAlerting else { return }
 
                 if hoverPeek, peekLine != nil {
                     withAnimation(animationSpring) { isPeeking = true }

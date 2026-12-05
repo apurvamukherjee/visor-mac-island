@@ -29,15 +29,22 @@ struct LockScreenStageView: View {
                     .clipped()
                     .mask(backdropMask)
                 if look == .lyrics {
-                    lyrics
-                        .frame(width: layout.lyrics.width, height: layout.lyrics.height)
+                    ZStack {
+                        lyrics
+                            // A new song starts a fresh column: the last one's measured
+                            // line heights would put this song's lines in the wrong place.
+                            .id("\(music.songTitle)|\(music.artistName)")
+                            .transition(.opacity.combined(with: .offset(y: scaled(14))))
+                    }
+                    .frame(width: layout.lyrics.width, height: layout.lyrics.height)
                         .position(x: layout.lyrics.midX, y: layout.lyrics.midY)
-                        .transition(.opacity)
+                        .transition(lyricsTransition)
                 }
             }
         }
         .frame(width: screenSize.width, height: screenSize.height)
-        .animation(.easeInOut(duration: 1.1), value: look)
+        .animation(.easeInOut(duration: 0.4), value: look)
+        .animation(.easeInOut(duration: 0.5), value: music.songTitle)
         .animation(.easeInOut(duration: 0.8), value: backdrop)
         .animation(.smooth, value: hasMedia)
         .contentShape(Rectangle())
@@ -93,15 +100,23 @@ struct LockScreenStageView: View {
 
     // MARK: Lyrics
 
+    /// The lyrics sit where the centred cover was, so they come in only once
+    /// the cover has slid out of their way, and leave before it slides back.
+    private var lyricsTransition: AnyTransition {
+        .asymmetric(
+            insertion: .opacity.combined(with: .offset(x: scaled(40)))
+                .animation(.spring(duration: 0.7, bounce: 0.1).delay(0.35)),
+            removal: .opacity.combined(with: .offset(x: scaled(40))).animation(.easeIn(duration: 0.22))
+        )
+    }
+
     @ViewBuilder private var lyrics: some View {
         let isSample = controller.isPreview && music.syncedLyrics.isEmpty
         let lines = isSample ? LockScreenPlayer.sampleLines : music.syncedLyrics
         if lines.isEmpty {
-            Text(music.isFetchingLyrics ? "Finding lyrics…" : "No synced lyrics for this song")
-                .font(.system(size: scaled(22), weight: .bold))
-                .foregroundStyle(.white.opacity(0.4))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .shadow(color: .black.opacity(0.4), radius: 6)
+            // While the next song's lyrics are looked up, as Apple Music waits on them.
+            LyricsWaiting(unit: layout.unit)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         } else {
             let texts = lines.map(\.text)
             TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !(music.isPlaying || isSample))) { timeline in
@@ -143,6 +158,29 @@ struct LockScreenStageView: View {
                 .foregroundStyle(.white.opacity(0.5))
                 .position(x: screenSize.width / 2, y: screenSize.height - scaled(60))
         }
+    }
+}
+
+/// Three dots breathing in turn, where the first line will be.
+private struct LyricsWaiting: View {
+    let unit: CGFloat
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30)) { timeline in
+            let phase = timeline.date.timeIntervalSinceReferenceDate * 2.4
+            HStack(spacing: 9 * unit) {
+                ForEach(0 ..< 3) { dot in
+                    let wave = (sin(phase - Double(dot) * 0.9) + 1) / 2
+                    Circle()
+                        .fill(.white.opacity(0.35 + 0.5 * wave))
+                        .frame(width: 11 * unit, height: 11 * unit)
+                        .scaleEffect(0.8 + 0.3 * wave)
+                }
+            }
+        }
+        // Where the line being sung rests: LockScreenLyrics' focus, 0.36 down a 490-point column.
+        .offset(y: -69 * unit)
+        .accessibilityLabel("Finding lyrics")
     }
 }
 

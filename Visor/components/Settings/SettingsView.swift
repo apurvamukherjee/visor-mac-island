@@ -957,6 +957,10 @@ struct Appearance: View {
                 Defaults.Toggle(key: .showTimer) {
                     Text("Show timer button")
                 }
+                Defaults.Toggle(key: .timerAlert) {
+                    Text("Alert when a timer ends")
+                    Text("The notch opens out with Repeat and Stop, and the chime rings until you answer it, for up to a minute.")
+                }
                 Defaults.Toggle(key: .showDownloadProgress) {
                     Text("Show download progress")
                 }

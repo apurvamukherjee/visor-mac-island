@@ -34,6 +34,11 @@ final class LockScreenPlayer: ObservableObject {
 
     /// True while the windows are up over the desktop from Settings, not on a locked screen.
     @Published private(set) var isPreview = false
+    /// The look on screen: Lyrics only while this song has synced lyrics, so a
+    /// song without them shows the cover alone. Stored rather than worked out
+    /// from the lookup, so a new song's lookup does not slide the cover to the
+    /// middle and back while it runs.
+    @Published private(set) var shownLook: LockScreenLook = .cover
     private(set) var previewStart = Date()
 
     private var stage: SkyLightWindow?
@@ -58,7 +63,7 @@ final class LockScreenPlayer: ObservableObject {
 
     func show() {
         endPreview()
-        guard Defaults[.lockScreenWidgets] else { return }
+        guard Defaults[.lockScreenWidgets], !isYoungerCopy else { return }
         isLocked = true
         present()
         [stage, player].forEach { $0?.enableSkyLight() }
@@ -120,20 +125,27 @@ final class LockScreenPlayer: ObservableObject {
         SkyLightWindow(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
     }
 
-    /// The look on screen: Lyrics only once this song's synced lyrics are in,
-    /// so a song without them, or still being looked up, shows the cover alone.
-    var shownLook: LockScreenLook {
-        let music = MusicManager.shared
-        let hasLyrics = isPreview || (!music.syncedLyrics.isEmpty && !music.isFetchingLyrics)
-        return Defaults[.lockScreenLook] == .lyrics && hasLyrics ? .lyrics : .cover
+    /// With the installed app and a build from Xcode both running, each drew
+    /// its own player over the other. The one launched later stays off.
+    private var isYoungerCopy: Bool {
+        let current = NSRunningApplication.current
+        guard let id = Bundle.main.bundleIdentifier, let launched = current.launchDate else { return false }
+        return NSRunningApplication.runningApplications(withBundleIdentifier: id).contains {
+            $0 != current && ($0.launchDate ?? .distantFuture) < launched
+        }
     }
 
     /// Lyrics are looked up while the Lyrics look is chosen, and the display
     /// kept awake only while they are actually on screen.
     private func sync() {
-        MusicManager.shared.lyricsWanted = (isLocked || isPreview) && Defaults[.lockScreenLook] == .lyrics
+        let music = MusicManager.shared
+        music.lyricsWanted = (isLocked || isPreview) && Defaults[.lockScreenLook] == .lyrics
 
-        let keepAwake = isLocked && shownLook == .lyrics && MusicManager.shared.isPlaying && Defaults[.lockScreenKeepAwake]
+        let hasLyrics = isPreview || !music.syncedLyrics.isEmpty || (music.isFetchingLyrics && shownLook == .lyrics)
+        let look: LockScreenLook = Defaults[.lockScreenLook] == .lyrics && hasLyrics ? .lyrics : .cover
+        if look != shownLook { shownLook = look }
+
+        let keepAwake = isLocked && shownLook == .lyrics && music.isPlaying && Defaults[.lockScreenKeepAwake]
         if keepAwake, awake == nil {
             awake = ProcessInfo.processInfo.beginActivity(
                 options: .idleDisplaySleepDisabled, reason: "Lyrics are playing on the lock screen"

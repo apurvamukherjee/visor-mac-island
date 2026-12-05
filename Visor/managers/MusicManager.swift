@@ -262,6 +262,8 @@ class MusicManager: ObservableObject {
         let lyricsKey = "\(bundleIdentifier ?? "")|\(title)|\(artist)"
         guard lyricsKey != lastLyricsKey else { return }
         lastLyricsKey = lyricsKey
+        // The last song's timed lines would run against this song's clock until the lookup lands.
+        syncedLyrics = []
 
         // Prefer native Apple Music lyrics when available
         if let bundleIdentifier = bundleIdentifier, bundleIdentifier.contains("com.apple.Music") {

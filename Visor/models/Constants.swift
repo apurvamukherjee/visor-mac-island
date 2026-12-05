@@ -143,6 +143,8 @@ extension Defaults.Keys {
     // MARK: Appearance
     static let showMirror = Key<Bool>("showMirror", default: false)
     static let showTimer = Key<Bool>("showTimer", default: true)
+    /// A finished timer opens an alert out of the notch that rings until answered.
+    static let timerAlert = Key<Bool>("timerAlert", default: false)
     static let showDownloadProgress = Key<Bool>("showDownloadProgress", default: true)
     // Visor: a turning model of AirPods, OnePlus Buds or a JBL soundbar as they connect.
     static let deviceConnectAnimation = Key<Bool>("deviceConnectAnimation", default: true)
