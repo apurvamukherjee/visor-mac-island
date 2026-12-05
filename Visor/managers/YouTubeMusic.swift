@@ -70,7 +70,7 @@ enum YouTubeMusic {
             // "Artist • Album • 3:22"
             let details = columns[1].components(separatedBy: " • ")
             let credited = details.first ?? ""
-            guard contains(credited, artist) || contains(artist, credited) else { continue }
+            guard leadArtist(credited) == leadArtist(artist) else { continue }
             // The same song is often listed as single, album track and remix; the length tells the cut.
             let distance = details.last.flatMap(seconds).map { abs($0 - duration) } ?? .infinity
             if best.map({ distance < $0.distance }) ?? true { best = (Song(videoId: videoId, cover: cover), distance) }
@@ -141,5 +141,11 @@ enum YouTubeMusic {
     }
 
     private static func matches(_ a: String, _ b: String) -> Bool { fold(a) == fold(b) }
-    private static func contains(_ a: String, _ b: String) -> Bool { !b.isEmpty && fold(a).contains(fold(b)) }
+    private static let artistSeparator = #/(?i)\s*(,|&|\+|\band\b|\bx\b|\bfeat\.?|\bft\.?)\s*/#
+
+    /// The first name credited. Players and the catalog join a list of
+    /// artists differently, "A, B and C" against "A, B & C", but agree on who leads.
+    static func leadArtist(_ credit: String) -> String {
+        fold(credit.split(separator: artistSeparator, maxSplits: 1).first.map(String.init) ?? credit)
+    }
 }

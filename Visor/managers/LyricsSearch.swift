@@ -97,6 +97,7 @@ enum LyricsSearch {
     private static let reissueSuffix = #/(?i)\s+-\s+[^-]*remaster[^-]*$/#
     private static let featuring = #/(?i)\s+(feat|ft)\.?\s.*$/#
     private static let channelSuffix = #/(?i)(\s*-\s*topic|vevo|\s+official)$/#
+    private static let and = #/(?i)\s+and\s+/#
 
     /// The title and artist a lyrics site files the song under. A video's
     /// title carries its uploader's decoration: "Artist - Song (Official
@@ -106,7 +107,9 @@ enum LyricsSearch {
             .replacing(noiseInBrackets, with: "")
             .replacing(reissueSuffix, with: "")
             .replacing(featuring, with: ""))
-        var artist = tidy(artist.replacing(channelSuffix, with: ""))
+        // YouTube Music credits "A, B and C"; LRCLIB finds nothing for the
+        // word "and" but matches "A, B & C", and "Simon & Garfunkel" alike.
+        var artist = tidy(artist.replacing(channelSuffix, with: "").replacing(and, with: " & "))
 
         let parts = title.components(separatedBy: " - ")
         if parts.count == 2 {

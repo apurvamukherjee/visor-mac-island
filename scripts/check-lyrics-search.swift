@@ -27,6 +27,16 @@ enum CheckLyricsSearch {
         // Latin accents fold; Devanagari vowel signs are letters and stay.
         expect("Beyoncé", "Halo", ("Beyonce", "Halo"))
         expect("तुम ही हो", "अरिजीत सिंह", ("तुम ही हो", "अरिजीत सिंह"))
+        // LRCLIB finds nothing for a credit joined with "and".
+        expect(
+            "Only Mine", "Darshan Raval, Siddharth Amit Bhavsar and Youngveer",
+            ("Only Mine", "Darshan Raval, Siddharth Amit Bhavsar & Youngveer")
+        )
+        expect("Brandy", "Andy and Sandra", ("Brandy", "Andy & Sandra"))
+        precondition(YouTubeMusic.leadArtist("Darshan Raval, Siddharth Amit Bhavsar & Youngveer") == "darshan raval")
+        precondition(YouTubeMusic.leadArtist("Simon and Garfunkel") == YouTubeMusic.leadArtist("Simon & Garfunkel"))
+        precondition(YouTubeMusic.leadArtist("Alexandra Stan") == "alexandra stan")
+        precondition(YouTubeMusic.leadArtist("SINASH x Phenom") == "sinash")
         // A title that only looks like "Artist - Song" keeps both halves.
         expect("Love - Live", "Someone", ("Love - Live", "Someone"))
 
