@@ -4,6 +4,19 @@ What changed in each Visor release. Downloads are on the [Releases](https://gith
 
 Versions are `MAJOR.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 
+## 4.0.0 (build 73) · 2026-12-05
+
+- **The `visor` command and `visor://` links.** Install it in Settings › Developer, and scripts, build tools and launchers can talk to the notch: `visor run -- npm test` shows a ring while it runs and then how it ended and how long it took, `visor notify` puts a line under the notch, and `visor progress`, `timer`, `task` and `open` do what they say. Every command also works as a link, such as `visor://timer?minutes=25`.
+- **Coding agents in the notch.** Connect Claude Code or Codex in Settings › Developer. A spinner shows while the agent works, an amber hand and a "Claude needs you" line appear when it wants a permission or an answer, and a check shows when it's done. Click it to go back to the terminal. Your existing hooks are kept, and a backup is made first.
+- **The Dev tab.** Your recent builds and agent sessions, and every server running on localhost, with its port, project folder and process. Open one in the browser, copy its address, or press and hold to stop it.
+- **Music pauses for calls.** When Zoom, Teams, Meet or FaceTime takes the mic, the music pauses, and it plays again a few seconds after the call. Settings › Media › Calls.
+- **Capture a task from anywhere.** ⌃⌥T opens the notch with a field to type into. The selected text, the open file or the browser's page comes along as a link, and "tomorrow 5pm !!" sets the date and priority.
+- **Clipboard history on the shelf.** Turn it on in Settings › Shelf and the shelf gains a Clipboard side with what you copied lately. Click to copy it again, pin it, or copy a link as Markdown or text as a code block. Anything a password manager copies is skipped. Copy on a shelf link now copies the whole address.
+- **Shortcuts actions.** Start Timer, Cancel Timer, Add Task, Join Next Call, Open Visor, Show Now Playing, Show in Notch and Set Progress are in the Shortcuts app and Spotlight.
+- **A settings search that finds the row.** Search lists matching settings, and picking one opens its pane, scrolls to it and lights it up. Right-click the closed notch to start a timer, capture a task, clear the shelf or jump to the matching settings.
+- **Tidier everyday details.** The shelf tab shows how many items it holds, and it bounces when one lands. The Join pill names the service and counts down to the call, and you choose how early it shows and how long it stays. The peek under the notch follows the order you set and can show a second line. After an update, the notch says once what's new.
+- **On Windows too.** `visor.cmd` and `visor:` links, the Claude Code and Codex connectors, the Dev tab, pausing for calls, clipboard history, Ctrl+Alt+T for a new task, settings search, and the shelf badge. What works differently is in `windows/README.md`.
+
 ## 3.18.3 (build 72) · 2026-12-05
 
 - **Softer lyrics on the lock screen.** The lines further from the one being sung are softened, and their first letters were cut off in a straight edge where the lyrics begin. They now fade out evenly on every side, with the words exactly where they were.
