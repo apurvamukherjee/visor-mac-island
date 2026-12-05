@@ -18,7 +18,7 @@ struct VisorHeader: View {
         HStack(spacing: 0) {
             HStack {
                 if ((!tvm.isEmpty || coordinator.alwaysShowTabs) && Defaults[.visorShelf]) || devTab {
-                    TabSelectionView()
+                    TabSelectionView(compact: vm.notchState == .open && meetings.active != nil)
                 }
                 if vm.notchState == .open && showCalendar && showTasks {
                     headerButton(systemImage: homePanel == .calendar ? "checklist" : "calendar") {
@@ -133,38 +133,51 @@ struct VisorHeader: View {
 
     private func joinButton(_ meeting: EventModel) -> some View {
         let provider = meeting.meetingURL.flatMap(MeetingLink.provider)
+        let join = provider.map { "Join \($0)" } ?? String(localized: "Join")
         return Button {
             meetings.join()
         } label: {
-            HStack(spacing: 5) {
-                Image(systemName: "video.fill")
-                    .symbolEffect(.bounce, value: meetings.hasStarted)
-                Text(provider.map { "Join \($0)" } ?? String(localized: "Join"))
-                // Counts down to the start, drawn by the system; then the call's name.
-                if !meetings.hasStarted, meeting.start > Date() {
-                    Text(timerInterval: Date()...meeting.start, countsDown: true)
-                        .monospacedDigit()
-                        .opacity(0.8)
-                        .fixedSize()
-                } else {
-                    Text(meeting.title)
-                        .fontWeight(.medium)
-                        .opacity(0.8)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .layoutPriority(-1)
+            // Visor: the tabs leave little room beside the notch, so the label
+            // sheds the countdown, then the provider, rather than vanishing.
+            ViewThatFits(in: .horizontal) {
+                joinPill {
+                    Text(join)
+                    if !meetings.hasStarted, meeting.start > Date() {
+                        Text(timerInterval: Date()...meeting.start, countsDown: true)
+                            .monospacedDigit()
+                            .opacity(0.8)
+                            .fixedSize()
+                    } else {
+                        Text(meeting.title)
+                            .fontWeight(.medium)
+                            .opacity(0.8)
+                            .lineLimit(1)
+                    }
                 }
+                joinPill { Text(join) }
+                joinPill { Text("Join") }
+                joinPill { EmptyView() }
             }
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 10)
-            .frame(height: 26)
-            .background(Capsule().fill(Color.effectiveAccent))
         }
         .buttonStyle(PlainButtonStyle())
         .help("Join \(meeting.title)")
         .accessibilityLabel(meetings.hasStarted ? "Join \(meeting.title)" : "Join \(meeting.title), starting soon")
         .transition(.opacity)
+    }
+
+    private func joinPill(@ViewBuilder _ text: () -> some View) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: "video.fill")
+                .symbolEffect(.bounce, value: meetings.hasStarted)
+            text()
+        }
+        .lineLimit(1)
+        .fixedSize()
+        .font(.system(size: 12, weight: .semibold))
+        .foregroundStyle(.white)
+        .padding(.horizontal, 10)
+        .frame(height: 26)
+        .background(Capsule().fill(Color.effectiveAccent))
     }
 
     private var timerPresets: some View {

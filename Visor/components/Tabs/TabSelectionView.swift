@@ -9,6 +9,8 @@ struct TabModel: Identifiable {
 }
 
 struct TabSelectionView: View {
+    /// Narrower tabs, to leave the Join button room for its label.
+    var compact = false
     @ObservedObject var coordinator = VisorViewCoordinator.shared
     @ObservedObject private var shelf = ShelfStateViewModel.shared
     @Default(.devTab) private var devTab
@@ -34,7 +36,7 @@ struct TabSelectionView: View {
                     }
                 } label: {
                     icon(for: tab)
-                        .padding(.horizontal, 15)
+                        .padding(.horizontal, compact ? 9 : 15)
                         .contentShape(Capsule())
                 }
                 .buttonStyle(PlainButtonStyle())
