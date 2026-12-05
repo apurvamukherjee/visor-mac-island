@@ -3,7 +3,6 @@ import SwiftUI
 
 /// The Dev tab: builds and agents on the left, local servers on the right.
 struct DevView: View {
-    @EnvironmentObject private var vm: VisorViewModel
     @ObservedObject private var activities = ActivityCenter.shared
     @ObservedObject private var scanner = PortScanner.shared
 
@@ -43,15 +42,7 @@ struct DevView: View {
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.gray)
                 .textCase(.uppercase)
-            // A list that fits doesn't scroll, so swiping up over it still closes the notch.
-            ViewThatFits(in: .vertical) {
-                VStack(alignment: .leading, spacing: 2) { content() }
-                ScrollView(.vertical, showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 2) { content() }
-                }
-                .onHover { vm.isOverScrollingList = $0 }
-                .onDisappear { vm.isOverScrollingList = false }
-            }
+            OverflowScroll(content: content)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -78,6 +69,29 @@ struct DevView: View {
             }
             .buttonStyle(PlainButtonStyle())
         }
+    }
+}
+
+/// Scrolls only when its rows overflow, so swiping up over a list that fits
+/// still closes the notch. Not a ViewThatFits: measuring the scroll view as a
+/// candidate on every open stalled the expand animation by 100 ms or more.
+private struct OverflowScroll<Content: View>: View {
+    @EnvironmentObject private var vm: VisorViewModel
+    @ViewBuilder let content: Content
+    @State private var contentHeight: CGFloat = 0
+    @State private var visibleHeight: CGFloat = 0
+
+    private var overflows: Bool { contentHeight > visibleHeight + 0.5 }
+
+    var body: some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 2) { content }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { visibleHeight = $0 }
+        .scrollDisabled(!overflows)
+        .onHover { vm.isOverScrollingList = $0 && overflows }
+        .onDisappear { vm.isOverScrollingList = false }
     }
 }
 
