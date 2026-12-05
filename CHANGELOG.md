@@ -4,6 +4,10 @@ What changed in each Visor release. Downloads are on the [Releases](https://gith
 
 Versions are `MAJOR.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 
+## 4.0.1 (build 74) · 2026-12-06
+
+- **A Join button you can read.** With the Home, Shelf and Dev tabs all showing, the Join pill beside the notch had room only for its camera icon, and it ran into the notch. The tabs now draw tighter while a call is coming up, and the pill shows as much as fits: the service and the countdown, then "Join Meet", then "Join".
+
 ## 4.0.0 (build 73) · 2026-12-05
 
 - **The `visor` command and `visor://` links.** Install it in Settings › Developer, and scripts, build tools and launchers can talk to the notch: `visor run -- npm test` shows a ring while it runs and then how it ended and how long it took, `visor notify` puts a line under the notch, and `visor progress`, `timer`, `task` and `open` do what they say. Every command also works as a link, such as `visor://timer?minutes=25`.
