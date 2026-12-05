@@ -338,6 +338,22 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         if CommandLine.arguments.contains("-previewLockScreen") {
             LockScreenPlayer.shared.preview()
         }
+        // A connect animation needs the hardware, so a debug build can play
+        // one at launch: `Visor -previewDevice "Marshall Major IV"`.
+        if let index = CommandLine.arguments.firstIndex(of: "-previewDevice"),
+           index + 1 < CommandLine.arguments.count,
+           let kind = DeviceKind(deviceName: CommandLine.arguments[index + 1]) {
+            let name = CommandLine.arguments[index + 1]
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+                DeviceMonitor.shared.preview(kind, name: name, battery: nil)
+            }
+            if kind.hasBattery {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 5.2) {
+                    DeviceMonitor.shared.preview(kind, name: name, battery: kind == .marshallMajor
+                        ? DeviceBattery(main: 82) : DeviceBattery(left: 90, right: 88, caseLevel: 64))
+                }
+            }
+        }
         #endif
         MeetingMonitor.shared.reschedule()
         TaskMonitor.shared.reschedule()

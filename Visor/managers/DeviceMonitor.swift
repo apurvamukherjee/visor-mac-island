@@ -83,6 +83,16 @@ final class DeviceMonitor: ObservableObject {
         }
     }
 
+    #if DEBUG
+    /// The connect animation without the hardware, for README captures. A
+    /// second call only fills in the battery, as a headset reports it late.
+    func preview(_ kind: DeviceKind, name: String, battery: DeviceBattery?) {
+        if connected?.name == name { connected?.battery = battery; return }
+        connected = Connected(kind: kind, name: name, battery: battery)
+        VisorViewCoordinator.shared.toggleExpandingView(status: true, type: .device)
+    }
+    #endif
+
     /// Asks system_profiler, the public route to Bluetooth battery levels.
     /// It takes about a second, so it runs off the main actor.
     private nonisolated static func readBattery(of name: String) async -> DeviceBattery? {
