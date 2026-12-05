@@ -24,6 +24,11 @@ struct LockScreenLyrics: View, Equatable {
 
     private var fontSize: CGFloat { 34 * unit }
     private var gap: CGFloat { 22 * unit }
+    /// Room past each side of the words for the blur to fade out in. The lines
+    /// start at the column's edge, and clipping there cut a softened line's
+    /// first letters off straight. Four times the largest blur
+    /// radius, 6, by when a blur has faded to nothing.
+    private var bleed: CGFloat { 24 * unit }
 
     static func == (old: LockScreenLyrics, new: LockScreenLyrics) -> Bool {
         old.cursor == new.cursor && old.byWord == new.byWord && old.unit == new.unit && old.tint == new.tint && old.texts == new.texts
@@ -51,8 +56,12 @@ struct LockScreenLyrics: View, Equatable {
                         )
                 }
             }
-            .frame(width: column.size.width, alignment: .leading)
+            .frame(width: column.size.width - 2 * bleed, alignment: .leading)
+            .padding(.horizontal, bleed)
         }
+        // Wider than the column by the bleed, so the clip and the fade below
+        // sit clear of the words while the words stay where the column puts them.
+        .padding(.horizontal, -bleed)
         .font(.system(size: fontSize, weight: .bold))
         .clipped()
         .mask(LinearGradient(
