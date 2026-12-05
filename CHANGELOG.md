@@ -4,6 +4,10 @@ What changed in each Visor release. Downloads are on the [Releases](https://gith
 
 Versions are `MAJOR.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 
+## 3.18.1 (build 70) · 2026-12-05
+
+- **Lyrics and a sharp cover for songs with several artists.** YouTube Music lists a song's artists as "A, B and C", and with that wording neither the lyrics nor the sharper cover were found, so songs like Only Mine by Darshan Raval had no lyrics and a blurry 120-pixel cover on the lock screen. Both are found now.
+
 ## 3.18.0 (build 69) · 2026-12-05
 
 - **Lyrics for many more songs.** Visor now searches YouTube Music alongside LRCLIB and keeps whichever synced lyrics match the song's length, so songs LRCLIB is missing, or has only for a live or extended cut, now get lyrics that line up with the song. Songs played as YouTube videos are found too: "Artist - Song (Official Video) | credits" titles and "ArtistVEVO" channel names are cleaned before the search. Hindi and Arabic titles are searched as written. Going back to a song shows its lyrics instantly.
