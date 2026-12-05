@@ -4,6 +4,10 @@ What changed in each Visor release. Downloads are on the [Releases](https://gith
 
 Versions are `MAJOR.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 
+## 4.2.1 (build 78) · 2026-12-06
+
+- **Lyrics fade at the edge, not cut.** On the lock screen, the softened lines around the one being sung were cut off in a hard straight line on their left side. Each line's blur now fades out evenly on every side.
+
 ## 4.2.0 (build 77) · 2026-12-06
 
 - **The visor command sets up your shell for you.** Installing it from Settings › Developer used to end with a line to paste into ~/.zshrc. Visor now adds that line itself, keeps a backup of the file first, and takes the line out again when you remove the command. If your ~/.zshrc already puts the folder on your PATH, it adds nothing. Shells other than zsh still get the line to copy.
