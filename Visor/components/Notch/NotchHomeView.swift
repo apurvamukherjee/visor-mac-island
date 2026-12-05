@@ -489,8 +489,9 @@ struct NotchHomeView: View {
                 }
                 .frame(width: shouldShowCamera ? 170 : 215)
                 .onHover { isHovering in
-                    vm.isHoveringCalendar = isHovering
+                    vm.isOverScrollingList = isHovering
                 }
+                .onDisappear { vm.isOverScrollingList = false }
                 .transition(.opacity)
             }
 

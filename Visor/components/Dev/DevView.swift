@@ -3,6 +3,7 @@ import SwiftUI
 
 /// The Dev tab: builds and agents on the left, local servers on the right.
 struct DevView: View {
+    @EnvironmentObject private var vm: VisorViewModel
     @ObservedObject private var activities = ActivityCenter.shared
     @ObservedObject private var scanner = PortScanner.shared
 
@@ -42,8 +43,14 @@ struct DevView: View {
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.gray)
                 .textCase(.uppercase)
-            ScrollView(.vertical, showsIndicators: false) {
+            // A list that fits doesn't scroll, so swiping up over it still closes the notch.
+            ViewThatFits(in: .vertical) {
                 VStack(alignment: .leading, spacing: 2) { content() }
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 2) { content() }
+                }
+                .onHover { vm.isOverScrollingList = $0 }
+                .onDisappear { vm.isOverScrollingList = false }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -20,7 +20,9 @@ class VisorViewModel: NSObject, ObservableObject {
 
     @Published var hideOnClosed: Bool = true
 
-    @Published var isHoveringCalendar: Bool = false
+    // With natural scrolling, scrolling a list down is the same fingers-up
+    // swipe that closes the notch, so the close waits while this is set.
+    @Published var isOverScrollingList: Bool = false
     @Published var isPopoverActive: Bool = false
 
     @Published var screenUUID: String?
