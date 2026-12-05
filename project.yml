@@ -67,10 +67,6 @@ targets:
         NSLocalNetworkUsageDescription: "Visor finds Chromecast and Google Cast speakers on your network to show what they're playing."
         NSBonjourServices:
           - _googlecast._tcp
-        CFBundleURLTypes:
-          - CFBundleURLName: com.apurvamukherjee.visor
-            CFBundleURLSchemes:
-              - visor
 schemes:
   Visor:
     build:
