@@ -289,7 +289,47 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         window.alphaValue = 1
     }
 
+    // Visor: the notch under the pointer, where quick capture opens.
+    @MainActor
+    private func notchUnderPointer() -> (VisorViewModel, NSWindow?) {
+        guard Defaults[.showOnAllDisplays] else { return (vm, window) }
+        let mouse = NSEvent.mouseLocation
+        for screen in NSScreen.screens where screen.frame.contains(mouse) {
+            if let uuid = screen.displayUUID, let model = viewModels[uuid] { return (model, windows[uuid]) }
+        }
+        return (vm, window)
+    }
+
+    @MainActor
+    private func startQuickCapture() {
+        let capture = QuickCapture.shared
+        if capture.isActive {
+            capture.end()
+            return
+        }
+        let (model, window) = notchUnderPointer()
+        let panel = window as? SkyLightWindow
+        capture.setKeyboardFocus = { focus in
+            panel?.acceptsKeyboard = focus
+            if focus { panel?.makeKey() } else { panel?.resignKey() }
+        }
+        capture.closeNotch = { model.close() }
+        closeNotchTask?.cancel()
+        capture.begin()
+        model.open()
+    }
+
+    // Visor: `visor://` links, which the `visor` tool and agent hooks send.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        Task { @MainActor in urls.forEach(CommandCenter.shared.handle) }
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        CommandCenter.shared.openNotch = { [weak self] in
+            guard let self else { return }
+            let target = Defaults[.showOnAllDisplays] ? Array(self.viewModels.values) : [self.vm]
+            target.forEach { $0.open() }
+        }
         UpdateChecker.shared.startAutomaticChecks()
         EdgeGlow.shared.start()
         #if DEBUG
@@ -301,6 +341,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         #endif
         MeetingMonitor.shared.reschedule()
         TaskMonitor.shared.reschedule()
+        CallAudioGuard.shared.start()
+        _ = ClipboardWatcher.shared
+        WhatsNew.shared.checkAtLaunch(firstLaunch: coordinator.firstLaunch)
         RemindersSync.shared.start()
         ScreenshotMonitor.shared.onCapture = { [weak self] in
             guard let self else { return }
@@ -391,6 +434,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                     duration: 3.0
                 )
             }
+        }
+
+        QuickCapture.shared.launch = { [weak self] in self?.startQuickCapture() }
+        KeyboardShortcuts.onKeyDown(for: .quickCapture) { [weak self] in
+            self?.startQuickCapture()
         }
 
         KeyboardShortcuts.onKeyDown(for: .toggleNotchOpen) { [weak self] in

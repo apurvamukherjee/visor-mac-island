@@ -4,6 +4,7 @@
 mod audio;
 mod brightness;
 mod clipboard;
+mod dev;
 mod error;
 mod files;
 mod fullscreen;
@@ -353,7 +354,7 @@ pub(crate) fn open_settings(app: &AppHandle) -> tauri::Result<()> {
     )
 }
 
-fn open_tasks(app: &AppHandle) -> tauri::Result<()> {
+pub(crate) fn open_tasks(app: &AppHandle) -> tauri::Result<()> {
     open_window(app, "tasks", "Visor Tasks", (520.0, 560.0), (420.0, 400.0))
 }
 
@@ -381,7 +382,8 @@ fn open_window(
 
 /// Sign-in start plus a click on the Start menu, or the installer's "Run Visor", would
 /// otherwise stack a second set of islands, tray icon and key hook on the first.
-fn already_running() -> bool {
+/// None when another Visor holds the mutex; otherwise the handle, which Windows drops with this process.
+fn single_instance() -> Option<windows::Win32::Foundation::HANDLE> {
     use windows::{
         core::w,
         Win32::{
@@ -389,38 +391,125 @@ fn already_running() -> bool {
             System::Threading::CreateMutexW,
         },
     };
-    // The handle is never closed: Windows drops the mutex when this process ends.
-    unsafe { CreateMutexW(None, false, w!("Local\\VisorSingleInstance")) }.is_ok()
-        && unsafe { GetLastError() } == ERROR_ALREADY_EXISTS
+    let mutex = unsafe { CreateMutexW(None, false, w!("Local\\VisorSingleInstance")) };
+    match mutex {
+        Ok(_) if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS => None,
+        Ok(handle) => Some(handle),
+        // Without the mutex there's no telling; running is better than not.
+        Err(e) => {
+            eprintln!("visor: single-instance check failed: {e}");
+            Some(Default::default())
+        }
+    }
 }
 
-/// Hands a second launch over to the running Visor, which opens Settings.
-fn wake_running() {
+/// Set on a Visor started by a command, so it runs instead of starting another.
+const STARTED_FOR_COMMAND: &str = "VISOR_STARTED_FOR_COMMAND";
+
+/// The command this launch carries, as keys::deliver takes it: the caller's folder, then the
+/// arguments (a `visor://` link arrives as one). None for a plain launch.
+fn launch_command() -> Option<String> {
+    use std::io::{IsTerminal, Read};
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    if args.is_empty() {
+        return None;
+    }
+    // Claude Code pipes each hook's JSON on stdin; it travels on as the last argument.
+    let claude =
+        args.first().is_some_and(|a| a == "agent") && args.get(1).is_some_and(|a| a == "claude");
+    if claude && std::env::var_os(STARTED_FOR_COMMAND).is_none() && !std::io::stdin().is_terminal()
+    {
+        let mut hook = String::new();
+        match std::io::stdin().take(256 * 1024).read_to_string(&mut hook) {
+            Ok(_) => args.push(hook),
+            Err(e) => eprintln!("visor: reading the hook's input failed: {e}"),
+        }
+    }
+    let cwd = std::env::current_dir()
+        .map(|d| d.display().to_string())
+        .unwrap_or_default();
+    let mut payload = cwd;
+    for arg in &args {
+        payload.push(keys::SEPARATOR);
+        // The separator can't appear inside an argument, or it would split it in two.
+        payload.extend(arg.chars().filter(|&c| c != keys::SEPARATOR));
+    }
+    Some(payload)
+}
+
+/// Hands a second launch over to the running Visor: its command if it has one, else open Settings.
+fn wake_running(command: Option<String>) {
     use windows::Win32::{
         Foundation::{LPARAM, WPARAM},
+        System::DataExchange::COPYDATASTRUCT,
         UI::WindowsAndMessaging::{
-            AllowSetForegroundWindow, FindWindowExW, PostMessageW, ASFW_ANY, HWND_MESSAGE,
+            AllowSetForegroundWindow, FindWindowExW, PostMessageW, SendMessageTimeoutW, ASFW_ANY,
+            HWND_MESSAGE, SMTO_ABORTIFHUNG, WM_COPYDATA,
         },
     };
     unsafe {
         // Only the process the user just clicked may bring a window forward; this lends that to the running one.
         let _ = AllowSetForegroundWindow(ASFW_ANY);
-        match FindWindowExW(Some(HWND_MESSAGE), None, keys::SESSION_CLASS, None) {
-            Ok(window) => {
-                if let Err(e) =
-                    PostMessageW(Some(window), keys::WM_SHOW_SETTINGS, WPARAM(0), LPARAM(0))
-                {
-                    eprintln!("visor: couldn't reach the running Visor: {e}");
-                }
+        let window = match FindWindowExW(Some(HWND_MESSAGE), None, keys::SESSION_CLASS, None) {
+            Ok(window) => window,
+            Err(e) => return eprintln!("visor: the running Visor has no session window: {e}"),
+        };
+        let Some(command) = command else {
+            if let Err(e) = PostMessageW(Some(window), keys::WM_SHOW_SETTINGS, WPARAM(0), LPARAM(0))
+            {
+                eprintln!("visor: couldn't reach the running Visor: {e}");
             }
-            Err(e) => eprintln!("visor: the running Visor has no session window: {e}"),
+            return;
+        };
+        let wide: Vec<u16> = command.encode_utf16().collect();
+        let data = COPYDATASTRUCT {
+            dwData: keys::COMMAND_DATA,
+            cbData: (wide.len() * 2) as u32,
+            lpData: wide.as_ptr() as *mut _,
+        };
+        // Sent, not posted: the data has to outlive the call. Bounded, so a hook never hangs on Visor.
+        let sent = SendMessageTimeoutW(
+            window,
+            WM_COPYDATA,
+            WPARAM(0),
+            LPARAM(&data as *const _ as isize),
+            SMTO_ABORTIFHUNG,
+            2000,
+            None,
+        );
+        if sent.0 == 0 {
+            eprintln!("visor: the running Visor didn't take the command");
         }
     }
 }
 
+/// Starts Visor apart from this process, which then ends: whatever ran `visor` (a terminal, a
+/// batch file, an agent's hook) waits for this process, and would otherwise wait on Visor for good.
+fn start_for_command() {
+    use std::os::windows::process::CommandExt;
+    const DETACHED_PROCESS: u32 = 0x8;
+    let started = std::env::current_exe().and_then(|exe| {
+        std::process::Command::new(exe)
+            .args(std::env::args_os().skip(1))
+            .env(STARTED_FOR_COMMAND, "1")
+            .creation_flags(DETACHED_PROCESS)
+            .spawn()
+    });
+    if let Err(e) = started {
+        eprintln!("visor: couldn't start Visor: {e}");
+    }
+}
+
 fn main() {
-    if already_running() {
-        return wake_running();
+    let command = launch_command();
+    let Some(instance) = single_instance() else {
+        return wake_running(command);
+    };
+    if command.is_some() && std::env::var_os(STARTED_FOR_COMMAND).is_none() {
+        // Let go of the mutex first, or the Visor about to start would think this one is it.
+        unsafe { windows::Win32::Foundation::CloseHandle(instance) }
+            .unwrap_or_else(|e| eprintln!("visor: {e}"));
+        return start_for_command();
     }
     // A release build has no console, so without this every eprintln! goes nowhere.
     #[cfg(not(debug_assertions))]
@@ -452,10 +541,30 @@ fn main() {
             net::fetch_text,
             log::log,
             log::show_log,
+            clipboard::copy_to_clipboard,
+            dev::cli_status,
+            dev::cli_install,
+            dev::cli_remove,
+            dev::exe_path,
+            dev::read_agent_file,
+            dev::write_agent_file,
+            dev::ports,
+            dev::stop_process,
         ])
         .setup(|app| {
             let handle = app.handle().clone();
             place_islands(&handle, 0)?;
+            if let Err(e) = dev::register_scheme() {
+                eprintln!("visor: registering visor:// links failed: {e}");
+            }
+            if let Some(command) = command {
+                let app = handle.clone();
+                // ponytail: a fixed wait for the islands to load and listen; a ready handshake if 3 s proves short.
+                thread::spawn(move || {
+                    thread::sleep(Duration::from_secs(3));
+                    keys::deliver(&app, &command);
+                });
+            }
 
             let settings = MenuItem::with_id(app, "settings", "Settings…", true, None::<&str>)?;
             let tasks = MenuItem::with_id(app, "tasks", "Tasks…", true, None::<&str>)?;

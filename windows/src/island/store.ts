@@ -10,7 +10,7 @@ import { ringBell } from '../../../website/src/notch/bell';
 import { isDue } from '../tasks/queue';
 import { useTasks } from '../tasks/store';
 
-export type Tab = 'home' | 'shelf';
+export type Tab = 'home' | 'shelf' | 'dev';
 
 /** What the closed island briefly grows to show, one at a time, newest wins. */
 export type Transient =
@@ -130,13 +130,26 @@ function scheduleChime() {
   if (opens.length) chime = setTimeout(scheduleChime, Math.min(Math.min(...opens) - now, MAX_WAIT));
 }
 
+interface Shelf {
+  files: string[];
+  /** Text and links pinned from the clipboard, newest first. */
+  notes: string[];
+  add: (paths: string[]) => void;
+  remove: (paths: string[]) => void;
+  pin: (text: string) => void;
+  unpin: (text: string) => void;
+}
+
 /** Files on the shelf, newest first, kept across restarts like the Mac's ShelfPersistenceService. */
-export const useShelf = create<{ files: string[]; add: (paths: string[]) => void; remove: (paths: string[]) => void }>()(
+export const useShelf = create<Shelf>()(
   persist(
     (set) => ({
       files: [],
+      notes: [],
       add: (paths) => set((s) => ({ files: [...paths.filter((p) => !s.files.includes(p)), ...s.files] })),
       remove: (paths) => set((s) => ({ files: s.files.filter((f) => !paths.includes(f)) })),
+      pin: (text) => set((s) => ({ notes: [text, ...s.notes.filter((n) => n !== text)] })),
+      unpin: (text) => set((s) => ({ notes: s.notes.filter((n) => n !== text) })),
     }),
     { name: 'visor-shelf' },
   ),

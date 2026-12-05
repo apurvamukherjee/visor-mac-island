@@ -1,11 +1,13 @@
-import { useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getVersion } from '@tauri-apps/api/app';
 import { links } from '../../../website/src/links';
 import { useUpdate } from '../island/queries';
 import { openTarget, report, showLog, showTasks, useSystem } from '../native';
+import { Developer } from './Developer';
+import { search } from './search';
 import icon from '../../src-tauri/icons/128x128.png';
-import { useSettings, type HudControls, type PaneId, type SettingsValues, type VisualizerStyle } from './store';
+import { useSettings, type CallPause, type HudControls, type PaneId, type SettingsValues, type VisualizerStyle } from './store';
 import './Settings.css';
 
 type Flag = { [K in keyof SettingsValues]: SettingsValues[K] extends boolean ? K : never }[keyof SettingsValues];
@@ -23,6 +25,7 @@ const panes: Record<PaneId, { title: string; blurb: string; color: string; icon:
   calendar: { title: 'Calendar', blurb: 'Your day and your next call, from any ICS link.', color: '#ff3b30', icon: glyph('M4 6h16v14H4zM4 10h16M8 3v4M16 3v4') },
   shelf: { title: 'Shelf', blurb: 'Files you drop on the island, kept until you drag them out.', color: '#0a84ff', icon: glyph('M4 13l2-8h12l2 8v6H4zM4 13h5a3 3 0 0 0 6 0h5') },
   extras: { title: 'Extras', blurb: 'Small things that make the island feel alive.', color: '#bf5af2', icon: glyph('M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z') },
+  developer: { title: 'Developer', blurb: 'Builds, coding agents and local servers in the island.', color: '#30d158', icon: glyph('M8 6l-6 6 6 6M16 6l6 6-6 6') },
   about: { title: 'About', blurb: 'Version, updates and where Visor lives.', color: '#636366', icon: glyph('M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8h.01') },
 };
 const order = Object.keys(panes) as PaneId[];
@@ -31,7 +34,7 @@ function Toggle({ flag, label, hint, disabled }: { flag: Flag; label: string; hi
   const value = useSettings((s) => s[flag]);
   const set = useSettings((s) => s.set);
   return (
-    <label className={`row${disabled ? ' is-disabled' : ''}`}>
+    <label id={`setting-${flag}`} className={`row${disabled ? ' is-disabled' : ''}`}>
       <span className="row-text">
         {label}
         {hint && <small>{hint}</small>}
@@ -56,7 +59,7 @@ function General() {
     <>
       <Group title="Island">
         <Toggle flag="hoverOpen" label="Open on hover" hint="Otherwise click it, scroll down on it, or press Ctrl+Alt+Space." />
-        <label className={`row${hoverOpen ? '' : ' is-disabled'}`}>
+        <label id="setting-hoverDelay" className={`row${hoverOpen ? '' : ' is-disabled'}`}>
           <span className="row-text">
             Hover delay
             <small>How long the pointer rests before the island opens.</small>
@@ -81,7 +84,7 @@ function General() {
       <Group title="System">
         <Toggle flag="launchAtLogin" label="Start at sign-in" />
         <Toggle flag="replaceHud" label="Volume and brightness in the island" hint="Shows them in the island instead of the Windows flyout." />
-        <label className={`row${replaceHud ? '' : ' is-disabled'}`}>
+        <label id="setting-hudControls" className={`row${replaceHud ? '' : ' is-disabled'}`}>
           <span className="row-text">
             Controls
             <small>{hudControls === 'volume' ? 'Brightness keeps the Windows flyout.' : 'Windows still shows its own brightness flyout too: those keys are handled in firmware.'}</small>
@@ -99,13 +102,32 @@ function General() {
 }
 
 function Music() {
-  const { edgeGlow, edgeGlowStrength, set } = useSettings();
+  const { edgeGlow, edgeGlowStrength, callPause, set } = useSettings();
   return (
     <>
       <Group>
         <Toggle flag="sneakPeek" label="Sneak peek on song change" hint="The title slides out of the closed island for a moment." />
         <Toggle flag="vinyl" label="Vinyl record instead of cover" />
         <Toggle flag="lyrics" label="Show lyrics below artist name" hint="Synced to the song from LRCLIB, when it has it." />
+      </Group>
+      <Group title="Calls">
+        <label id="setting-callPause" className="row">
+          <span className="row-text">
+            Pause music when the mic comes on
+            <small>
+              {callPause === 'calls'
+                ? 'When Zoom, Teams, Slack, Discord or a browser takes the mic. It plays again a few seconds after the call.'
+                : callPause === 'any'
+                  ? 'Whenever any app takes the mic. It plays again a few seconds after.'
+                  : 'Music keeps playing through calls.'}
+            </small>
+          </span>
+          <select value={callPause} onChange={(e) => set({ callPause: e.target.value as CallPause })}>
+            <option value="off">Off</option>
+            <option value="calls">Calls only</option>
+            <option value="any">Any app</option>
+          </select>
+        </label>
       </Group>
       <Group title="Edge glow">
         <Toggle flag="edgeGlow" label="Glow around the screen edge while music plays" hint="A line of light in the album's colours that thickens on the bass. Visor measures how loud the output is and keeps nothing." />
@@ -131,12 +153,14 @@ function Music() {
 }
 
 const TASK_LEADS = [5, 15, 30, 60];
+const MEETING_LEADS = [1, 2, 5, 10];
+const MEETING_GRACES = [0, 5, 10, 15];
 
 // Each saved edit refetches every feed, so a link is saved once typing pauses, not per keystroke.
 const LINKS_SAVE_MS = 800;
 
 function Calendar() {
-  const { calendars, showCalendar, taskAlerts, taskAlertLead, set } = useSettings();
+  const { calendars, showCalendar, meetingAlerts, meetingLead, meetingGrace, taskAlerts, taskAlertLead, set } = useSettings();
   const save = useRef<ReturnType<typeof setTimeout>>(undefined);
   const saveNow = (value: string) => {
     clearTimeout(save.current);
@@ -147,10 +171,30 @@ function Calendar() {
       <Group>
         <Toggle flag="showCalendar" label="Calendar in the island" />
         <Toggle flag="meetingAlerts" label="Join button before video calls" hint="Zoom, Meet, Teams, Webex, Whereby and Slack links." />
+        <label id="setting-meetingLead" className={`row${meetingAlerts ? '' : ' is-disabled'}`}>
+          <span className="row-text">Show it before the call</span>
+          <select value={meetingLead} disabled={!meetingAlerts} onChange={(e) => set({ meetingLead: Number(e.target.value) })}>
+            {MEETING_LEADS.map((m) => (
+              <option key={m} value={m}>
+                {m} min
+              </option>
+            ))}
+          </select>
+        </label>
+        <label id="setting-meetingGrace" className={`row${meetingAlerts ? '' : ' is-disabled'}`}>
+          <span className="row-text">Keep it after the start</span>
+          <select value={meetingGrace} disabled={!meetingAlerts} onChange={(e) => set({ meetingGrace: Number(e.target.value) })}>
+            {MEETING_GRACES.map((m) => (
+              <option key={m} value={m}>
+                {m ? `${m} min` : 'Until it starts'}
+              </option>
+            ))}
+          </select>
+        </label>
         <Toggle flag="showWeather" label="Weather beside the calendar" hint={showCalendar ? 'Uses Windows location, rounded to about a kilometre. Needs Privacy & security › Location on.' : 'Turn on the calendar first.'} disabled={!showCalendar} />
       </Group>
       <Group title="Calendar links">
-        <label className="row row-stack">
+        <label id="setting-calendars" className="row row-stack">
           <span className="row-text">
             ICS links, one per line
             <small>Outlook: Settings › Calendar › Shared calendars › Publish. Google: a calendar's settings › Secret address in iCal format.</small>
@@ -172,7 +216,7 @@ function Calendar() {
       <Group title="Tasks">
         <Toggle flag="showTasks" label="Tasks in the island" hint="The top task, beside the player. With the calendar on too, a header button switches between them." />
         <Toggle flag="taskAlerts" label="Deadline alerts" hint="The closed island says when a task is due, with a chime." />
-        <label className={`row${taskAlerts ? '' : ' is-disabled'}`}>
+        <label id="setting-taskAlertLead" className={`row${taskAlerts ? '' : ' is-disabled'}`}>
           <span className="row-text">Alert before the deadline</span>
           <select value={taskAlertLead} disabled={!taskAlerts} onChange={(e) => set({ taskAlertLead: Number(e.target.value) })}>
             {TASK_LEADS.map((m) => (
@@ -195,6 +239,11 @@ function Shelf() {
     <Group>
       <Toggle flag="catchScreenshots" label="Put new screenshots on the shelf" hint="Anything saved to Pictures › Screenshots." />
       <Toggle flag="showDownloads" label="Download progress in the island" />
+      <Toggle
+        flag="clipboardHistory"
+        label="Keep clipboard history"
+        hint="Text and links you copy, on the shelf's Clipboard side, to copy again or pin. Kept in memory only; what password managers copy is skipped."
+      />
     </Group>
   );
 }
@@ -209,7 +258,7 @@ function Extras() {
         <Toggle flag="deviceAnimation" label="3D model when headphones or a soundbar connect" hint="AirPods, OnePlus Buds, boAt Rockerz and JBL bars." />
       </Group>
       <Group title="Beta features">
-        <label className="row">
+        <label id="setting-visualizer" className="row">
           <span className="row-text">
             Visualizer style
             <small>What moves beside the closed island while music plays. Pet is a small creature that bobs along and naps when paused.</small>
@@ -274,7 +323,25 @@ function About() {
   );
 }
 
-const bodies: Record<PaneId, () => ReactNode> = { general: General, music: Music, calendar: Calendar, shelf: Shelf, extras: Extras, about: About };
+const bodies: Record<PaneId, () => ReactNode> = { general: General, music: Music, calendar: Calendar, shelf: Shelf, extras: Extras, developer: Developer, about: About };
+// How long a found row stays lit.
+const FOUND_MS = 1200;
+
+/** Scrolls to the row search or a `visor://settings` link asked for, and lights it up for a moment. */
+function useAnchor(pane: PaneId) {
+  const anchor = useSettings((s) => s.settingsAnchor);
+  useEffect(() => {
+    if (!anchor) return;
+    const row = document.getElementById(`setting-${anchor}`);
+    useSettings.getState().set({ settingsAnchor: '' });
+    if (!row) return;
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    row.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' });
+    row.classList.add('is-found');
+    const t = setTimeout(() => row.classList.remove('is-found'), FOUND_MS);
+    return () => clearTimeout(t);
+  }, [anchor, pane]);
+}
 
 function Welcome() {
   const set = useSettings((s) => s.set);
@@ -316,6 +383,9 @@ export function Settings() {
   const set = useSettings((s) => s.set);
   const pane = panes[id];
   const Body = bodies[id];
+  const [query, setQuery] = useState('');
+  const results = search(query);
+  useAnchor(id);
 
   return (
     <div className="settings" style={{ '--accent': accent } as React.CSSProperties}>
@@ -331,7 +401,43 @@ export function Settings() {
                 <small>{version}</small>
               </span>
             </div>
-            {order.map((key) => (
+            <input
+              type="search"
+              className="sidebar-search"
+              placeholder="Search"
+              aria-label="Search settings"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                const first = results[0];
+                if (e.key === 'Enter' && first) {
+                  set({ settingsPane: first.pane, settingsAnchor: first.id });
+                  setQuery('');
+                }
+                if (e.key === 'Escape') setQuery('');
+              }}
+            />
+            {query &&
+              (results.length ? (
+                results.map((r) => (
+                  <button
+                    key={r.id}
+                    className="sidebar-item sidebar-result"
+                    onClick={() => {
+                      set({ settingsPane: r.pane, settingsAnchor: r.id });
+                      setQuery('');
+                    }}
+                  >
+                    <span>
+                      {r.title}
+                      <small>{panes[r.pane].title}</small>
+                    </span>
+                  </button>
+                ))
+              ) : (
+                <p className="sidebar-none">No settings match</p>
+              ))}
+            {!query && order.map((key) => (
               <button key={key} className="sidebar-item" aria-current={key === id ? 'page' : undefined} onClick={() => set({ settingsPane: key })}>
                 <span className="tile" style={{ background: panes[key].color }}>
                   {panes[key].icon}

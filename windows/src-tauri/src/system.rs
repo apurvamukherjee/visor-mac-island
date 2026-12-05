@@ -78,11 +78,12 @@ pub fn watch(app: AppHandle) {
         }
         tick = tick.wrapping_add(1);
         let battery = battery();
-        let (camera, mic) = (in_use("webcam"), in_use("microphone"));
+        let (camera, mic_apps) = (!in_use("webcam").is_empty(), in_use("microphone"));
         state::update(&app, |s| {
             s.battery = battery;
             s.camera = camera;
-            s.mic = mic;
+            s.mic = !mic_apps.is_empty();
+            s.mic_apps = mic_apps;
             s.downloading = downloading;
             if let Some((accent, (fahrenheit, hour24))) = settings.take() {
                 s.fahrenheit = fahrenheit;
@@ -135,27 +136,37 @@ fn battery() -> Option<state::Battery> {
 }
 
 /// Windows' own privacy record: an app holding the camera or mic has a start time and no stop time yet.
+/// Returns those apps: a Store app's package name, or a desktop app's file name, lowercased.
 // ponytail: walks the record's keys once a second; RegNotifyChangeKeyValue on it if that shows in a profile.
-fn in_use(device: &str) -> bool {
+fn in_use(device: &str) -> Vec<String> {
     let path = format!(
         r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\{device}"
     );
     let Ok(store) = CURRENT_USER.open(path) else {
-        return false;
+        return Vec::new();
     };
     let active = |app: &Key| {
         app.get_u64("LastUsedTimeStart").is_ok_and(|t| t > 0)
             && app.get_u64("LastUsedTimeStop") == Ok(0)
     };
-    // Store apps sit directly under the device; desktop apps one level down, under NonPackaged.
-    let any_active = |key: &Key| {
-        key.keys()
-            .is_ok_and(|mut names| names.any(|n| key.open(&n).is_ok_and(|app| active(&app))))
+    // Store apps sit directly under the device; desktop apps one level down, under NonPackaged,
+    // named by their path with # for each backslash.
+    let active_in = |key: &Key| -> Vec<String> {
+        key.keys().map_or_else(
+            |_| Vec::new(),
+            |names| {
+                names
+                    .filter(|n| n != "NonPackaged" && key.open(n).is_ok_and(|app| active(&app)))
+                    .map(|n| n.rsplit('#').next().unwrap_or(&n).to_lowercase())
+                    .collect()
+            },
+        )
     };
-    any_active(&store)
-        || store
-            .open("NonPackaged")
-            .is_ok_and(|desktop| any_active(&desktop))
+    let mut apps = active_in(&store);
+    if let Ok(desktop) = store.open("NonPackaged") {
+        apps.extend(active_in(&desktop));
+    }
+    apps
 }
 
 fn known_folder(id: &GUID) -> Option<PathBuf> {

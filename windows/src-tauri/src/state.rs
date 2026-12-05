@@ -57,6 +57,8 @@ pub struct State {
     pub locked: bool,
     pub camera: bool,
     pub mic: bool,
+    /// The apps holding the mic, for pausing music only on a call.
+    pub mic_apps: Vec<String>,
     pub accent: String,
     pub outputs: Vec<Output>,
     pub downloading: bool,

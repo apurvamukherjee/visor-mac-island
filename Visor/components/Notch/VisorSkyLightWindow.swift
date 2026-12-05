@@ -80,6 +80,9 @@ class SkyLightWindow: NSPanel {
 
     private var observers: Set<AnyCancellable> = []
 
-    override var canBecomeKey: Bool { false }
+    /// Visor: true only while quick capture's field is up. The panel is
+    /// non-activating, so typing here leaves your app in front.
+    var acceptsKeyboard = false
+    override var canBecomeKey: Bool { acceptsKeyboard }
     override var canBecomeMain: Bool { false }
 }

@@ -3,13 +3,14 @@ import { useNow } from '../../../website/src/os/useNow';
 import { openTarget, report, showSettings, useSystem } from '../native';
 import { useSettings } from '../settings/store';
 import { BatteryCell } from './Closed';
-import { clock, duration } from './format';
+import { clock, duration, startsIn } from './format';
 import { useMeeting, useUpdate } from './queries';
-import { TIMER_PRESETS, useIsland, type Tab } from './store';
+import { TIMER_PRESETS, useIsland, useShelf, type Tab } from './store';
 
-const tabs: { id: Tab; label: string; path: string }[] = [
+const TABS: { id: Tab; label: string; path: string }[] = [
   { id: 'home', label: 'Home', path: 'M12 3l9 8h-3v9h-5v-6h-2v6H6v-9H3z' },
   { id: 'shelf', label: 'Shelf', path: 'M4 13l2-8h12l2 8v6H4zm2.3 0H9a3 3 0 0 0 6 0h2.7l-1.4-6H7.7z' },
+  { id: 'dev', label: 'Dev', path: 'M8.6 6.2 2.8 12l5.8 5.8 1.4-1.4L5.6 12l4.4-4.4zm6.8 0L14 7.6l4.4 4.4-4.4 4.4 1.4 1.4 5.8-5.8z' },
 ];
 
 const glyph = (d: string) => (
@@ -95,23 +96,42 @@ export function Header() {
   const showBattery = useSettings((s) => s.showBattery);
   const battery = useSystem((s) => s.battery);
   const meeting = useMeeting();
+  const now = useNow(15_000).getTime();
   const update = useUpdate().data;
+  const devTab = useSettings((s) => s.devTab);
+  const tabs = TABS.filter((t) => t.id !== 'dev' || devTab);
+  // How much is on the shelf, so it's found without opening it; pinned notes count too.
+  const shelved = useShelf((s) => s.files.length + s.notes.length);
 
   return (
     <div className="island-header">
       <div className="island-tabs" role="tablist">
         {tabs.map((t) => (
-          <button key={t.id} role="tab" aria-selected={tab === t.id} aria-label={t.label} className="island-tab" onClick={() => setTab(t.id)}>
+          <button
+            key={t.id}
+            role="tab"
+            aria-selected={tab === t.id}
+            aria-label={t.id === 'shelf' && shelved ? `Shelf, ${shelved} item${shelved === 1 ? '' : 's'}` : t.label}
+            title={t.label}
+            className="island-tab"
+            onClick={() => setTab(t.id)}
+          >
             <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden>
               <path d={t.path} />
             </svg>
+            {t.id === 'shelf' && shelved > 0 && (
+              // Keyed by the count, so the badge pops again each time something lands.
+              <span key={shelved} className="tab-badge" aria-hidden>
+                {shelved}
+              </span>
+            )}
           </button>
         ))}
       </div>
       <div className="island-header-right">
         {meeting?.call && (
           <button className="header-pill is-join" title={`Join ${meeting.title}`} onClick={() => meeting.call && openTarget(meeting.call.url).catch(report)}>
-            Join
+            Join {meeting.call.app} <small>{startsIn(meeting.start.getTime(), now)}</small>
           </button>
         )}
         {showTimer && <Timer />}

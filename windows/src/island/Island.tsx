@@ -2,11 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
-import { media, report, useSystem } from '../native';
+import { media, openTarget, report, useSystem } from '../native';
 import { useSettings } from '../settings/store';
 import { CLOSE_SPRING, OPEN_SPRING } from '../spring';
 import { Calendar } from './Calendar';
+import { useActivity } from './activity';
 import { Closed, closedSize, ErrorNote } from './Closed';
+import { Dev } from './Dev';
 import { Header } from './Header';
 import { Mirror } from './Mirror';
 import { Player } from './Player';
@@ -28,7 +30,10 @@ const GESTURE_MIN = 15;
 const LINGER = 0.6;
 
 export function Island() {
-  const { open, tab, transient, timerEnd, ringing, mirror, setOpen, setTab } = useIsland();
+  const { open, tab: picked, transient, timerEnd, ringing, mirror, setOpen, setTab } = useIsland();
+  // The Dev tab turned off while it was showing.
+  const devTab = useSettings((s) => s.devTab);
+  const tab = picked === 'dev' && !devTab ? 'home' : picked;
   const hoverOpen = useSettings((s) => s.hoverOpen);
   const hoverDelay = useSettings((s) => s.hoverDelay);
   const showCalendar = useSettings((s) => s.showCalendar);
@@ -44,7 +49,12 @@ export function Island() {
   const accent = useSystem((s) => s.accent);
   const camera = useSystem((s) => s.camera);
   const mic = useSystem((s) => s.mic);
-  const joining = useMeeting() !== null;
+  const meeting = useMeeting();
+  const joining = meeting !== null;
+  const call = meeting?.call?.url;
+  const banner = useActivity((s) => s.banner !== null);
+  const active = useActivity((s) => s.live.length > 0);
+  const waiting = useActivity((s) => s.live.some((a) => a.state === 'waiting'));
   const due = useDueTask() !== null;
   const [hover, setHover] = useState(false);
   // The open content outlives `open` by part of the close, so the shrinking shape clips and fades it
@@ -54,7 +64,7 @@ export function Island() {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const lastGesture = useRef(0);
 
-  const size = open ? OPEN : closedSize(transient, playing || downloading || ringing, timerEnd !== null && !ringing, joining, due, hover);
+  const size = open ? OPEN : closedSize(transient, playing || downloading || ringing || active, timerEnd !== null && !ringing, joining || waiting, due, hover, banner);
   const radii = open || size.h > OPEN.h / 2 ? RADII.open : RADII.closed;
   const motion = open ? OPEN_SPRING : CLOSE_SPRING;
 
@@ -82,6 +92,14 @@ export function Island() {
     });
     return () => void off.then((stop) => stop());
   }, [setTab, setOpen]);
+
+  // `visor join` and visor://join, sent here because this is where the calendar's call is known.
+  useEffect(() => {
+    if (!call) return;
+    const join = () => void openTarget(call).catch(report);
+    window.addEventListener('visor-join', join);
+    return () => window.removeEventListener('visor-join', join);
+  }, [call]);
 
   // Ctrl+Alt+Space, sent by Rust to the island on the pointer's monitor.
   useEffect(() => {
@@ -161,6 +179,8 @@ export function Island() {
                 {(showCalendar || showTasks) && !(mirror && open) && (panel === 'calendar' ? <Calendar /> : <TasksPanel />)}
                 {mirror && open && <Mirror />}
               </div>
+            ) : tab === 'dev' ? (
+              <Dev />
             ) : (
               <Shelf />
             )}

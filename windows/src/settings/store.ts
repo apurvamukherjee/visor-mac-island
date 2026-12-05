@@ -5,13 +5,16 @@ import { applySettings, report } from '../native';
 export type HudControls = 'volume' | 'brightness' | 'both';
 export type HomePanel = 'calendar' | 'tasks';
 export type VisualizerStyle = 'bars' | 'wave' | 'dots' | 'pet';
-export type PaneId = 'general' | 'music' | 'calendar' | 'shelf' | 'extras' | 'about';
+export type PaneId = 'general' | 'music' | 'calendar' | 'shelf' | 'extras' | 'developer' | 'about';
+export type CallPause = 'off' | 'calls' | 'any';
 
 // Defaults follow the Mac app's Constants.swift wherever the setting exists there.
 const defaults = {
   onboarded: false,
   /** Stored, so an island can open Settings on the pane it needs. */
   settingsPane: 'general' as PaneId,
+  /** A row to scroll to and light up once the pane opens, from search or a `visor://settings` link. */
+  settingsAnchor: '',
   hoverOpen: true,
   /** Seconds the pointer rests on the closed island before it opens; Visor's minimumHoverDuration. */
   hoverDelay: 0.3,
@@ -37,6 +40,9 @@ const defaults = {
   calendars: '',
   showWeather: false,
   meetingAlerts: true,
+  /** Minutes before a call's start that the Join button shows, and after it that it stays; MeetingMonitor's. */
+  meetingLead: 2,
+  meetingGrace: 5,
   taskAlerts: true,
   /** Minutes before a deadline that the closed island starts saying so. */
   taskAlertLead: 15,
@@ -44,6 +50,13 @@ const defaults = {
   showMirror: false,
   showDownloads: true,
   catchScreenshots: true,
+  /** Text and links you copy, on the shelf; off until turned on, and never what a password manager copies. */
+  clipboardHistory: false,
+  /** Pause music when the mic comes on, and play it again after; the Mac's CallAudioGuard. */
+  callPause: 'calls' as CallPause,
+  devTab: false,
+  /** The version whose What's New was last seen; '' before the first launch. */
+  lastSeenVersion: '',
   deviceAnimation: true,
   checkForUpdates: true,
   // Beta features, under Settings › Extras: off until turned on, as on the Mac.
@@ -77,16 +90,16 @@ window.addEventListener('storage', (e) => {
   if (e.key === KEY) void useSettings.persist.rehydrate();
 });
 
-function syncNative({ replaceHud, hudControls, hideFromCapture, hideInFullscreen, launchAtLogin, edgeGlow }: SettingsValues) {
+function syncNative({ replaceHud, hudControls, hideFromCapture, hideInFullscreen, launchAtLogin, edgeGlow, clipboardHistory }: SettingsValues) {
   // Rust only takes the volume keys; brightness keys are firmware's, so there's nothing to hand it for those.
-  applySettings({ replaceHud: replaceHud && hudControls !== 'brightness', hideFromCapture, hideInFullscreen, launchAtLogin, edgeGlow }).catch(report);
+  applySettings({ replaceHud: replaceHud && hudControls !== 'brightness', hideFromCapture, hideInFullscreen, launchAtLogin, edgeGlow, clipboardHistory }).catch(report);
 }
 
 /** Hands Rust the settings it acts on now and after every change. Idempotent, so every window may call it. */
 export function startNativeSettings() {
   syncNative(useSettings.getState());
   // Not on every change: dragging the hover-delay slider would rewrite the registry in every window.
-  const NATIVE = ['replaceHud', 'hudControls', 'hideFromCapture', 'hideInFullscreen', 'launchAtLogin', 'edgeGlow'] as const;
+  const NATIVE = ['replaceHud', 'hudControls', 'hideFromCapture', 'hideInFullscreen', 'launchAtLogin', 'edgeGlow', 'clipboardHistory'] as const;
   useSettings.subscribe((s, prev) => {
     if (NATIVE.some((k) => s[k] !== prev[k])) syncNative(s);
   });

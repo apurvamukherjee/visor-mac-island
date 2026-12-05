@@ -27,8 +27,9 @@ const View = lazy(async () => {
   if (isGlow) return { default: (await import('./glow/Glow')).Glow };
   if (label === 'settings') return { default: (await import('./settings/Settings')).Settings };
   if (label === 'tasks') return { default: (await import('./tasks/Tasks')).Tasks };
-  const [{ Island }, { startTransients }] = await Promise.all([import('./island/Island'), import('./island/store')]);
+  const [{ Island }, { startTransients }, { startCommands }] = await Promise.all([import('./island/Island'), import('./island/store'), import('./island/commands')]);
   startTransients();
+  startCommands();
   return { default: Island };
 });
 

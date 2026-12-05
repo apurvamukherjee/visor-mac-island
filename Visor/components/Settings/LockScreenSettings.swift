@@ -12,13 +12,16 @@ struct LockScreenSettings: View {
                 Defaults.Toggle(key: .lockScreenWidgets) {
                     Text("Now Playing and timer on the lock screen")
                 }
+                .settingAnchor("lockScreenWidgets")
                 Picker("Look", selection: $look) {
                     ForEach(LockScreenLook.allCases) { Text($0.rawValue).tag($0) }
                 }
+                .settingAnchor("look")
                 .pickerStyle(.segmented)
                 Picker("Background", selection: $backdrop) {
                     ForEach(LockScreenBackdrop.allCases) { Text($0.rawValue).tag($0) }
                 }
+                .settingAnchor("backdrop")
                 HStack {
                     Text("See it without locking your Mac")
                     Spacer()
@@ -40,13 +43,16 @@ struct LockScreenSettings: View {
                 Picker("Light up", selection: $highlight) {
                     ForEach(LyricHighlight.allCases) { Text($0.rawValue).tag($0) }
                 }
+                .settingAnchor("highlight")
                 .pickerStyle(.segmented)
                 Defaults.Toggle(key: .lockScreenLyricsAlbumColor) {
                     Text("Color the words from the album cover")
                 }
+                .settingAnchor("lockScreenLyricsAlbumColor")
                 Defaults.Toggle(key: .lockScreenKeepAwake) {
                     Text("Keep the screen awake while lyrics play")
                 }
+                .settingAnchor("lockScreenKeepAwake")
             } header: {
                 Text("Lyrics")
             } footer: {
@@ -76,9 +82,11 @@ struct EdgeGlowSettings: View {
             Defaults.Toggle(key: .edgeGlow) {
                 Text("Glow around the screen edge while music plays")
             }
+            .settingAnchor("edgeGlow")
             Picker("Show", selection: $placement) {
                 ForEach(EdgeGlowPlacement.allCases) { Text($0.rawValue).tag($0) }
             }
+            .settingAnchor("placement")
             .disabled(!isOn)
             Slider(value: $intensity, in: 0.4 ... 2) {
                 Text("Strength")

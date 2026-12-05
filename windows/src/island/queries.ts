@@ -12,9 +12,6 @@ import { fetchWeather } from './weather';
 
 const MINUTE = 60_000;
 const DAY_MS = 24 * 60 * MINUTE;
-// MeetingMonitor: the Join button shows two minutes early and stays five minutes in.
-const MEETING_LEAD = 2 * MINUTE;
-const MEETING_GRACE = 5 * MINUTE;
 
 function toDataUrl(bytes: ArrayBuffer) {
   return new Promise<string>((ok, fail) => {
@@ -104,12 +101,13 @@ export function useEvents() {
 /** The video call that's about to start or just has, for the Join button. */
 export function useMeeting() {
   const meetingAlerts = useSettings((s) => s.meetingAlerts);
+  // Settings › Calendar, in minutes: how early the Join button shows and how long it stays.
+  const lead = useSettings((s) => s.meetingLead) * MINUTE;
+  const grace = useSettings((s) => s.meetingGrace) * MINUTE;
   const events = useEvents().data;
   const now = useNow(30_000).getTime();
   if (!meetingAlerts) return null;
-  return (
-    events?.find((e) => e.call && !e.allDay && now >= e.start.getTime() - MEETING_LEAD && now <= e.start.getTime() + MEETING_GRACE) ?? null
-  );
+  return events?.find((e) => e.call && !e.allDay && now >= e.start.getTime() - lead && now <= e.start.getTime() + grace) ?? null;
 }
 
 /** The task whose deadline is near or just passed, for the closed island's alert. */

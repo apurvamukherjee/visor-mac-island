@@ -1,9 +1,11 @@
 import SwiftUI
 
 /// What the closed notch's trailing wing shows in place of the visualizer:
-/// a running timer, the bell when it ends, or a download in progress.
+/// a running timer, the bell when it ends, a download in progress, or a build
+/// or coding agent reporting through `visor`.
 enum WingAccessory: Equatable {
     case meeting
+    case activity(Activity)
     /// A task's deadline is near or just passed.
     case task(Date)
     case download(Double)
@@ -17,7 +19,7 @@ enum WingAccessory: Equatable {
     var needsTextWidth: Bool {
         switch self {
         case .timer, .meeting, .task: true
-        case .download, .bell: false
+        case .download, .bell, .activity: false
         }
     }
 
@@ -28,7 +30,94 @@ enum WingAccessory: Equatable {
         case .task: "checklist"
         case .download: "arrow.down"
         case .timer, .bell: "timer"
+        case .activity(let activity): activity.kind == .agent ? "sparkles" : "hammer.fill"
         }
+    }
+}
+
+/// The leading wing: the app an agent runs in when it's known, else the symbol.
+struct WingAccessoryLeading: View {
+    let accessory: WingAccessory
+
+    var body: some View {
+        if case .activity(let activity) = accessory, let icon = activity.appBundleID.flatMap(Self.icon) {
+            Image(nsImage: icon)
+                .resizable()
+                .interpolation(.high)
+                .frame(width: 16, height: 16)
+                .accessibilityLabel(activity.agentName)
+        } else {
+            Image(systemName: accessory.leadingSymbol)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.white)
+        }
+    }
+
+    private static func icon(_ bundleID: String) -> NSImage? {
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID).map { NSWorkspace.shared.icon(forFile: $0.path) }
+    }
+}
+
+/// A build or agent's state in a glyph: busy dots, a ring, a raised hand when
+/// it needs you, then a tick or a cross. Every effect is drawn by the system.
+struct ActivityGlyph: View {
+    let activity: Activity
+    var size: CGFloat = 12
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Group {
+            switch activity.state {
+            case .running(let fraction?):
+                WingRing(fraction: fraction)
+            case .running(nil):
+                Image(systemName: "ellipsis")
+                    .foregroundStyle(.white)
+                    .symbolEffect(.variableColor.iterative.dimInactiveLayers, options: .repeating, isActive: !reduceMotion)
+            case .waiting:
+                Image(systemName: "hand.raised.fill")
+                    .foregroundStyle(.orange)
+                    .symbolEffect(.pulse, options: .repeating, isActive: !reduceMotion)
+            case .done:
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+                    .symbolEffect(.bounce, value: activity.updatedAt)
+            case .failed:
+                Image(systemName: "xmark.octagon.fill")
+                    .foregroundStyle(.red)
+                    .symbolEffect(.bounce, value: activity.updatedAt)
+            }
+        }
+        .font(.system(size: size, weight: .semibold))
+        .accessibilityLabel(Self.label(activity))
+    }
+
+    static func label(_ activity: Activity) -> String {
+        let state = switch activity.state {
+        case .running(let fraction?): "\(Int(fraction * 100)) percent"
+        case .running(nil): "working"
+        case .waiting: "needs you"
+        case .done: "done"
+        case .failed: "failed"
+        }
+        return "\(activity.kind == .agent ? activity.agentName + ", " : "")\(activity.title), \(state)"
+    }
+}
+
+/// The ring a download or a `visor progress` fills.
+struct WingRing: View {
+    let fraction: Double
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(.white.opacity(0.2), lineWidth: 2.5)
+            Circle()
+                .trim(from: 0, to: fraction)
+                .stroke(Color.effectiveAccent, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+                .animation(.smooth, value: fraction)
+        }
+        .padding(3)
     }
 }
 
@@ -75,15 +164,43 @@ struct WingAccessoryView: View {
                 .foregroundStyle(Color.effectiveAccent)
                 .symbolEffect(.pulse)
         case .download(let fraction):
-            ZStack {
-                Circle().stroke(.white.opacity(0.2), lineWidth: 2.5)
-                Circle()
-                    .trim(from: 0, to: fraction)
-                    .stroke(Color.effectiveAccent, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    .animation(.smooth, value: fraction)
-            }
-            .padding(3)
+            WingRing(fraction: fraction)
+        case .activity(let activity):
+            ActivityWing(activity: activity)
+        }
+    }
+}
+
+/// The trailing wing for a build or agent. A click brings its terminal
+/// forward; a button here takes the click before the notch's tap-to-open.
+private struct ActivityWing: View {
+    let activity: Activity
+    @ObservedObject private var center = ActivityCenter.shared
+
+    var body: some View {
+        Button {
+            center.focus(activity)
+        } label: {
+            ActivityGlyph(activity: activity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .overlay(alignment: .topTrailing) {
+                    if center.agentCount > 1 {
+                        Text("\(center.agentCount)")
+                            .font(.system(size: 8, weight: .bold).monospacedDigit())
+                            .foregroundStyle(.black)
+                            .padding(.horizontal, 3)
+                            .background(Capsule().fill(.white))
+                            .offset(x: 4, y: -2)
+                            .accessibilityLabel("\(center.agentCount) agents")
+                    }
+                }
+        }
+        .buttonStyle(PlainButtonStyle())
+        .help(ActivityGlyph.label(activity))
+        .contextMenu {
+            Button("Dismiss") { center.dismiss(activity.id) }
+            Button("Open Dev Tab") { CommandCenter.shared.run(.open(tab: .dev)) }
         }
     }
 }

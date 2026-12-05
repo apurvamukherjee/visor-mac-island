@@ -4,6 +4,7 @@ import { useNow } from '../../../website/src/os/useNow';
 import { useSystem } from '../native';
 import { useSettings } from '../settings/store';
 import { clock, duration, startsIn } from './format';
+import { agentName, topActivity, useActivity, type Activity, type Banner } from './activity';
 import { useCover, useDueTask, useMeeting } from './queries';
 import pet from './pet.png';
 import { useIsland, type Transient } from './store';
@@ -19,8 +20,9 @@ const WING = 50;
 const SLIVER = { w: 150, h: 7 };
 
 /** The closed island's size: a sliver, the bare pill, or wider for whatever it's showing. */
-export function closedSize(transient: Transient | null, hasActivity: boolean, timer: boolean, joining: boolean, due: boolean, hover: boolean) {
+export function closedSize(transient: Transient | null, hasActivity: boolean, timer: boolean, joining: boolean, due: boolean, hover: boolean, banner = false) {
   const h = CLOSED_H;
+  if (banner && transient?.kind !== 'hud') return { w: 420, h };
   if (transient) {
     const w = { hud: 380, battery: 360, peek: 420, unlock: CLOSED_W + 70, screenshot: 360, device: 400, error: 420 }[transient.kind];
     return { w, h: transient.kind === 'device' ? 112 : h };
@@ -137,6 +139,52 @@ function DownloadRing() {
   );
 }
 
+/** `visor notify`, an agent that needs you, or Visor's own word, for a few seconds. */
+function BannerLine({ banner }: { banner: Banner }) {
+  const mark = banner.attention ? '✋' : banner.style === 'success' ? '✓' : banner.style === 'error' ? '✕' : 'i';
+  return (
+    <div className={`closed closed-peek closed-banner is-${banner.attention ? 'attention' : banner.style}`} role="status">
+      <span className="closed-banner-icon" aria-hidden>
+        {mark}
+      </span>
+      <span className="closed-peek-text">
+        <b>{banner.title}</b>
+        {banner.subtitle && ` · ${banner.subtitle}`}
+      </span>
+    </div>
+  );
+}
+
+/** A build or an agent's state, beside the closed island: a ring while running, then how it ended. */
+export function ActivityGlyph({ activity }: { activity: Activity }) {
+  const label = `${activity.title}: ${activity.state === 'running' ? 'working' : activity.state === 'waiting' ? 'needs you' : activity.state}`;
+  if (activity.state === 'running') {
+    const fill = activity.fraction;
+    return (
+      <svg className="activity-glyph" viewBox="0 0 20 20" width="18" height="18" role="img" aria-label={label}>
+        <circle cx="10" cy="10" r="8" fill="none" stroke="rgb(255 255 255 / 0.2)" strokeWidth="2.5" />
+        <circle
+          className={fill === null ? 'closed-download-ring' : 'activity-ring'}
+          cx="10"
+          cy="10"
+          r="8"
+          fill="none"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          pathLength="100"
+          transform="rotate(-90 10 10)"
+          style={fill === null ? undefined : { strokeDasharray: `${fill * 100} 100` }}
+        />
+      </svg>
+    );
+  }
+  return (
+    <span className={`activity-glyph is-${activity.state}`} role="img" aria-label={label}>
+      {activity.state === 'waiting' ? '!' : activity.state === 'done' ? '✓' : '✕'}
+    </span>
+  );
+}
+
 /** A failed action, said in the island, closed or open, since nothing else would show it. */
 export function ErrorNote({ text }: { text: string }) {
   return (
@@ -159,7 +207,12 @@ export function Closed() {
   const downloading = useSystem((s) => s.downloading) && showDownloads;
   const meeting = useMeeting();
   const due = useDueTask();
+  const banner = useActivity((s) => s.banner);
+  const live = useActivity((s) => s.live);
+  const activity = topActivity(live);
+  const agents = live.filter((a) => a.kind === 'agent').length;
 
+  if (banner && transient?.kind !== 'hud') return <BannerLine banner={banner} />;
   if (transient?.kind === 'unlock') {
     return (
       <div className="closed closed-lock" role="status" aria-label="Unlocked">
@@ -232,6 +285,14 @@ export function Closed() {
       </div>
     );
   }
+  if (activity?.state === 'waiting') {
+    return (
+      <div className="closed closed-join" role="status">
+        <span className="closed-join-title">{activity.message ?? activity.title}</span>
+        <span className="closed-join-pill closed-due-pill">{agentName(activity)} needs you</span>
+      </div>
+    );
+  }
   if (due) {
     return (
       <div className="closed closed-join" role="status">
@@ -246,6 +307,8 @@ export function Closed() {
     <svg className="closed-bell" viewBox="0 0 24 24" width="16" height="16" role="status" aria-label="Timer done">
       <path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 8 2.5 8h-17S6 15 6 9M10 20.5a2.2 2.2 0 0 0 4 0" />
     </svg>
+  ) : activity ? (
+    <ActivityGlyph activity={activity} />
   ) : timerEnd ? (
     <Countdown end={timerEnd} />
   ) : downloading ? (
@@ -256,7 +319,15 @@ export function Closed() {
   if (!media && !right) return null;
   return (
     <div className="closed">
-      {media ? <Cover size={22} /> : <span />}
+      {media ? (
+        <Cover size={22} />
+      ) : agents > 1 ? (
+        <span className="activity-count" aria-label={`${agents} agents`}>
+          {agents}
+        </span>
+      ) : (
+        <span />
+      )}
       {right}
     </div>
   );

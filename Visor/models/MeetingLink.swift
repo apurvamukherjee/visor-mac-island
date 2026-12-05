@@ -32,6 +32,16 @@ enum MeetingLink {
         return hostSuffixes.contains { host == $0 || host.hasSuffix("." + $0) }
     }
 
+    /// Which service a call link opens, for the Join button's label.
+    static func provider(_ url: URL) -> String? {
+        guard let host = url.host()?.lowercased() else { return nil }
+        let names: [(String, String)] = [
+            ("zoom.us", "Zoom"), ("zoomgov.com", "Zoom"), ("meet.google.com", "Meet"), ("teams.microsoft.com", "Teams"),
+            ("teams.live.com", "Teams"), ("webex.com", "Webex"), ("whereby.com", "Whereby"), ("meet.jit.si", "Jitsi"),
+        ]
+        return names.first { host == $0.0 || host.hasSuffix("." + $0.0) }?.1
+    }
+
     private static func firstMeeting(in text: String) -> URL? {
         let range = NSRange(text.startIndex..., in: text)
         return detector?.matches(in: text, range: range).lazy.compactMap(\.url).first(where: isMeeting)

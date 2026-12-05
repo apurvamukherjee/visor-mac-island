@@ -13,10 +13,11 @@ struct VisorHeader: View {
     @Default(.showCalendar) private var showCalendar
     @Default(.showTasks) private var showTasks
     @Default(.homePanel) private var homePanel
+    @Default(.devTab) private var devTab
     var body: some View {
         HStack(spacing: 0) {
             HStack {
-                if (!tvm.isEmpty || coordinator.alwaysShowTabs) && Defaults[.visorShelf] {
+                if ((!tvm.isEmpty || coordinator.alwaysShowTabs) && Defaults[.visorShelf]) || devTab {
                     TabSelectionView()
                 }
                 if vm.notchState == .open && showCalendar && showTasks {
@@ -131,18 +132,28 @@ struct VisorHeader: View {
     }
 
     private func joinButton(_ meeting: EventModel) -> some View {
-        Button {
+        let provider = meeting.meetingURL.flatMap(MeetingLink.provider)
+        return Button {
             meetings.join()
         } label: {
             HStack(spacing: 5) {
                 Image(systemName: "video.fill")
-                Text("Join")
-                Text(meeting.title)
-                    .fontWeight(.medium)
-                    .opacity(0.8)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .layoutPriority(-1)
+                    .symbolEffect(.bounce, value: meetings.hasStarted)
+                Text(provider.map { "Join \($0)" } ?? String(localized: "Join"))
+                // Counts down to the start, drawn by the system; then the call's name.
+                if !meetings.hasStarted, meeting.start > Date() {
+                    Text(timerInterval: Date()...meeting.start, countsDown: true)
+                        .monospacedDigit()
+                        .opacity(0.8)
+                        .fixedSize()
+                } else {
+                    Text(meeting.title)
+                        .fontWeight(.medium)
+                        .opacity(0.8)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .layoutPriority(-1)
+                }
             }
             .font(.system(size: 12, weight: .semibold))
             .foregroundStyle(.white)
@@ -152,6 +163,7 @@ struct VisorHeader: View {
         }
         .buttonStyle(PlainButtonStyle())
         .help("Join \(meeting.title)")
+        .accessibilityLabel(meetings.hasStarted ? "Join \(meeting.title)" : "Join \(meeting.title), starting soon")
         .transition(.opacity)
     }
 

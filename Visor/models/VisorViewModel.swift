@@ -164,8 +164,9 @@ class VisorViewModel: NSObject, ObservableObject {
     }
 
     func close() {
-        // Do not close while a share picker or sharing service is active
-        if SharingStateManager.shared.preventNotchClose {
+        // Do not close while a share picker or sharing service is active,
+        // or while a task is being typed (quick capture closes it itself).
+        if SharingStateManager.shared.preventNotchClose || QuickCapture.shared.isActive {
             return
         }
         self.notchSize = getClosedNotchSize(screenUUID: self.screenUUID)

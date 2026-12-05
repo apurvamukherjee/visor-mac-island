@@ -208,6 +208,27 @@ The same island floats at the top center of every screen on Windows 10 and 11. I
 </tr>
 </table>
 
+## <img src="assets/readme/icons/terminal.svg" width="34" align="center"> &nbsp;For developers
+
+Turn on the **Dev tab** in Settings › Developer and install the `visor` command from there. Scripts, build tools and coding agents can then talk to the notch.
+
+```bash
+visor run -- npm test                    # a ring while it runs, then how it ended and how long it took
+visor notify "Deployed" --style success  # a line under the notch for a few seconds
+visor progress 0.4 --id build            # a ring that fills; send done or failed when it ends
+visor timer 25 · visor task review the PR tomorrow 10am !! · visor open dev
+open "visor://settings/media#edgeGlow"   # the same commands as links, for Raycast, Alfred or a web page
+```
+
+- **Coding agents.** Connect Claude Code or Codex in Settings › Developer. The notch shows a spinner while the agent works, an amber hand with a "Claude needs you" line when it wants a permission or an answer, and a check when it's done. Click it to go back to the terminal it runs in. Any other agent can send `visor agent generic working|waiting|done|end`.
+- **The Dev tab.** Shows your recent builds and agent sessions, and every server listening on localhost with its port, project folder and process. Each server can be opened in the browser, have its address copied, or be stopped by pressing and holding.
+- **Pause music for calls.** When a call takes the mic, the music pauses, and it plays again a few seconds after the call ends. Settings › Media › Calls.
+- **Capture a task from anywhere.** <kbd>⌃</kbd> <kbd>⌥</kbd> <kbd>T</kbd> opens the notch with a field to type into. The selected text, the open file or the browser's page comes along as a link, and the date and priority are read from what you type.
+- **Clipboard history on the shelf (opt-in).** The shelf gains a Clipboard side with what you copied lately: click to copy it again, pin it to keep it, or copy a link as Markdown or text as a code block. Anything a password manager copies is skipped, and nothing is saved until you pin it.
+- **Shortcuts and Siri.** Start Timer, Add Task, Join Next Call, Open Visor, Show in Notch and Set Progress are actions in the Shortcuts app.
+
+The same commands work on Windows through `visor.cmd` and `visor:` links; see [`windows/README.md`](windows/README.md).
+
 ## <img src="assets/readme/icons/download.svg" width="34" align="center"> &nbsp;Install
 
 1. Download **[Visor.dmg](https://github.com/apurvamukherjee/visor-mac-island/releases/latest/download/Visor.dmg)** (always the latest release; older ones are under [Releases](https://github.com/apurvamukherjee/visor-mac-island/releases)).
@@ -238,6 +259,7 @@ What changed in each version: [`CHANGELOG.md`](CHANGELOG.md).
 | Click **Join** beside the notch before a call | opens the Zoom, Meet, Teams or Webex link |
 | Click the timer icon in the open notch | starts a 1 to 60 minute timer |
 | Drag a file toward the notch | opens the shelf for you to drop it |
+| Right-click the closed notch | starts or cancels a timer, captures a task, clears the shelf, or opens the matching settings |
 | Click the record icon in the menu bar | shows Settings, Restart and Quit |
 
 On Windows the island answers the same way. Hold <kbd>Shift</kbd> while scrolling to skip a track on a mouse without a sideways wheel, and the tray icon stands in for the menu bar one.
@@ -248,7 +270,9 @@ On Windows the island answers the same way. Hold <kbd>Shift</kbd> while scrollin
 | --- | --- |
 | <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>I</kbd> | Open or close the notch |
 | <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>H</kbd> | Sneak peek at what's playing |
+| <kbd>⌃</kbd> <kbd>⌥</kbd> <kbd>T</kbd> | Capture a task from any app |
 | <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Space</kbd> | Open or close the island on Windows |
+| <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>T</kbd> | Add a task on Windows |
 
 Change the Mac ones in Settings → Shortcuts.
 
@@ -256,10 +280,10 @@ Change the Mac ones in Settings → Shortcuts.
 
 | Permission | Used for |
 | --- | --- |
-| Accessibility | Replacing the system HUDs and handling the brightness and backlight keys |
+| Accessibility | Replacing the system HUDs and handling the brightness and backlight keys; the selected text or open file for a captured task |
 | Calendars, Reminders | The calendar and reminders beside the player, and syncing tasks with Reminders (off unless you turn it on) |
 | Camera | The mirror |
-| Automation | Controlling Apple Music and Spotify |
+| Automation | Controlling Apple Music and Spotify; the browser's page for a captured task (Settings › Shortcuts) |
 | Location | The weather beside the calendar (off unless you turn it on) |
 
 Each one is optional. Skip it and only the feature that needs it stays off.

@@ -1,4 +1,4 @@
-use crate::{audio, error::Result, state};
+use crate::{audio, clipboard, error::Result, state};
 use std::{
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -13,20 +13,21 @@ use windows::{
     Win32::{
         Foundation::{HWND, LPARAM, LRESULT, WPARAM},
         System::{
+            DataExchange::{AddClipboardFormatListener, COPYDATASTRUCT},
             LibraryLoader::GetModuleHandleW,
             RemoteDesktop::{WTSRegisterSessionNotification, NOTIFY_FOR_THIS_SESSION},
         },
         UI::{
             Input::KeyboardAndMouse::{
-                RegisterHotKey, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, VIRTUAL_KEY, VK_SPACE,
+                RegisterHotKey, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, VIRTUAL_KEY, VK_SPACE, VK_T,
                 VK_VOLUME_DOWN, VK_VOLUME_MUTE, VK_VOLUME_UP,
             },
             WindowsAndMessaging::{
                 CallNextHookEx, CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW,
                 RegisterClassW, SetWindowsHookExW, HWND_MESSAGE, KBDLLHOOKSTRUCT, MSG,
-                WH_KEYBOARD_LL, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_HOTKEY, WM_KEYDOWN,
-                WM_SYSKEYDOWN, WM_WTSSESSION_CHANGE, WNDCLASSW, WTS_SESSION_LOCK,
-                WTS_SESSION_UNLOCK,
+                WH_KEYBOARD_LL, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_CLIPBOARDUPDATE,
+                WM_COPYDATA, WM_HOTKEY, WM_KEYDOWN, WM_SYSKEYDOWN, WM_WTSSESSION_CHANGE, WNDCLASSW,
+                WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
             },
         },
     },
@@ -40,11 +41,16 @@ static PRESSES: OnceLock<Sender<VIRTUAL_KEY>> = OnceLock::new();
 /// Windows' own step for the volume keys.
 const STEP: f32 = 0.02;
 const OPEN_HOTKEY: i32 = 1;
+const CAPTURE_HOTKEY: i32 = 2;
 /// The message-only window's class, which a second launch looks up to reach this one.
 pub const SESSION_CLASS: windows::core::PCWSTR = w!("VisorSession");
 /// Sent by a second launch: open Settings here, since a tray app that's already running
 /// otherwise looks like it ignored the click on its Start menu tile.
 pub const WM_SHOW_SETTINGS: u32 = WM_APP + 1;
+/// A WM_COPYDATA from a second launch carrying a command: the caller's folder, then its arguments,
+/// split by U+001F, which no argument holds.
+pub const COMMAND_DATA: usize = 0x5649_534F;
+pub const SEPARATOR: char = '\u{1f}';
 
 /// Hook and session window both need a message loop on the thread that made them, so they share this one.
 pub fn run(app: AppHandle) {
@@ -77,12 +83,33 @@ pub fn run(app: AppHandle) {
     } {
         eprintln!("visor: Ctrl+Alt+Space is taken: {e}");
     }
+    // Ctrl+Alt+T, the Mac's Capture a Task: the Tasks window, typing into a new task.
+    if let Err(e) = unsafe {
+        RegisterHotKey(
+            None,
+            CAPTURE_HOTKEY,
+            MOD_CONTROL | MOD_ALT | MOD_NOREPEAT,
+            VK_T.0 as u32,
+        )
+    } {
+        eprintln!("visor: Ctrl+Alt+T is taken: {e}");
+    }
     let mut msg = MSG::default();
     while unsafe { GetMessageW(&mut msg, None, 0, 0) }.as_bool() {
         // A thread hotkey arrives here, not at a window procedure.
         if msg.message == WM_HOTKEY && msg.wParam.0 == OPEN_HOTKEY as usize {
             if let Some(Err(e)) = APP.get().map(toggle_island) {
                 eprintln!("visor: opening the island failed: {e}");
+            }
+        }
+        if msg.message == WM_HOTKEY && msg.wParam.0 == CAPTURE_HOTKEY as usize {
+            if let Some(app) = APP.get().cloned() {
+                // Off this thread, as with a second launch's Settings: see on_message.
+                thread::spawn(move || {
+                    if let Err(e) = crate::open_tasks(&app) {
+                        eprintln!("visor: opening tasks failed: {e}");
+                    }
+                });
             }
         }
         // Posted messages (a second launch's) only reach the window procedure through here;
@@ -138,6 +165,8 @@ fn install() -> Result<()> {
             None,
         )?;
         WTSRegisterSessionNotification(window, NOTIFY_FOR_THIS_SESSION)?;
+        // Told of each copy rather than polling; nothing is read unless clipboard history is on.
+        AddClipboardFormatListener(window)?;
     }
     Ok(())
 }
@@ -160,6 +189,26 @@ unsafe extern "system" fn on_message(
         }
         return LRESULT(0);
     }
+    if msg == WM_COPYDATA {
+        let data = unsafe { &*(lparam.0 as *const COPYDATASTRUCT) };
+        if data.dwData == COMMAND_DATA && !data.lpData.is_null() {
+            let units = unsafe {
+                std::slice::from_raw_parts(data.lpData.cast::<u16>(), data.cbData as usize / 2)
+            };
+            if let Some(app) = APP.get() {
+                deliver(app, &String::from_utf16_lossy(units));
+            }
+            return LRESULT(1);
+        }
+    }
+    if msg == WM_CLIPBOARDUPDATE {
+        if let (Some(app), Some(text)) = (APP.get(), clipboard::copied()) {
+            if let Err(e) = app.emit("clipboard", text) {
+                eprintln!("visor: sending a copy to the shelf failed: {e}");
+            }
+        }
+        return LRESULT(0);
+    }
     if msg == WM_WTSSESSION_CHANGE {
         if let Some(app) = APP.get() {
             match wparam.0 as u32 {
@@ -170,6 +219,25 @@ unsafe extern "system" fn on_message(
         }
     }
     unsafe { DefWindowProcW(window, msg, wparam, lparam) }
+}
+
+#[derive(serde::Serialize, Clone)]
+struct Command<'a> {
+    cwd: &'a str,
+    args: Vec<&'a str>,
+}
+
+/// Hands a command to every island; each shows it, and the first monitor's acts on it (src/island/commands.ts).
+pub fn deliver(app: &AppHandle, payload: &str) {
+    let mut parts = payload.split(SEPARATOR);
+    let cwd = parts.next().unwrap_or_default();
+    let command = Command {
+        cwd,
+        args: parts.collect(),
+    };
+    if let Err(e) = app.emit("visor-command", command) {
+        eprintln!("visor: passing on a command failed: {e}");
+    }
 }
 
 /// Takes the volume keys from Windows, so its flyout stays away and the island shows instead.

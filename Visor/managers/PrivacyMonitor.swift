@@ -41,10 +41,15 @@ final class PrivacyMonitor: ObservableObject {
     }
 
     private init() {
-        Defaults.publisher(.showPrivacyIndicators)
-            .sink { change in
+        // The dots and the call pause both need it; it runs while either is on.
+        Defaults.publisher(keys: .showPrivacyIndicators, .callPause)
+            .sink { _ in
                 Task { @MainActor in
-                    change.newValue ? PrivacyMonitor.shared.start() : PrivacyMonitor.shared.stop()
+                    if Defaults[.showPrivacyIndicators] || Defaults[.callPause] != .off {
+                        PrivacyMonitor.shared.start()
+                    } else {
+                        PrivacyMonitor.shared.stop()
+                    }
                 }
             }
             .store(in: &cancellables)

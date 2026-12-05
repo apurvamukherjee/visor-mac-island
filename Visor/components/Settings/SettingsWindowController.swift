@@ -54,6 +54,13 @@ class SettingsWindowController: NSWindowController {
         window.delegate = self
     }
 
+    /// Opens Settings on a pane (its slug, as in `visor://settings/media`) and
+    /// scrolls to a row when given one.
+    func showWindow(pane: String?, anchor: String? = nil) {
+        if let pane { SettingsRouter.shared.go(pane: pane, anchor: anchor) }
+        showWindow()
+    }
+
     func showWindow() {
         // Set app to regular mode first
         NSApp.setActivationPolicy(.regular)

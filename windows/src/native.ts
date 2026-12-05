@@ -40,6 +40,8 @@ export interface SystemState {
   locked: boolean;
   camera: boolean;
   mic: boolean;
+  /** The apps holding the mic: a Store app's package name or a desktop app's file name, lowercased. */
+  micApps: string[];
   accent: string;
   outputs: Output[];
   downloading: boolean;
@@ -57,6 +59,7 @@ export const useSystem = create<SystemState & { ready: boolean }>()(() => ({
   locked: false,
   camera: false,
   mic: false,
+  micApps: [],
   accent: '#0078d4',
   outputs: [],
   downloading: false,
@@ -106,6 +109,23 @@ export const showSettings = () => invoke('show_settings');
 export const showTasks = () => invoke('show_tasks');
 export const showLog = () => invoke('show_log');
 
+export const copyToClipboard = (text: string) => invoke('copy_to_clipboard', { text });
+export const cliStatus = () => invoke<string | null>('cli_status');
+export const cliInstall = () => invoke<string>('cli_install');
+export const cliRemove = () => invoke('cli_remove');
+export const exePath = () => invoke<string>('exe_path');
+export type AgentFile = 'claude' | 'codex';
+export const readAgentFile = (which: AgentFile) => invoke<string | null>('read_agent_file', { which });
+export const writeAgentFile = (which: AgentFile, text: string) => invoke('write_agent_file', { which, text });
+export interface ListeningPort {
+  port: number;
+  pid: number;
+  /** Empty when Windows won't say: another user's or a protected process. */
+  path: string;
+}
+export const ports = () => invoke<ListeningPort[]>('ports');
+export const stopProcess = (pid: number) => invoke('stop_process', { pid });
+
 /** The settings Rust acts on; see src-tauri/src/prefs.rs. */
 export interface NativeSettings {
   replaceHud: boolean;
@@ -113,5 +133,6 @@ export interface NativeSettings {
   hideInFullscreen: boolean;
   launchAtLogin: boolean;
   edgeGlow: boolean;
+  clipboardHistory: boolean;
 }
 export const applySettings = (settings: NativeSettings) => invoke('apply_settings', { settings });

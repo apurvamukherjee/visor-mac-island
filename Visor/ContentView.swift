@@ -15,6 +15,9 @@ struct ContentView: View {
     @ObservedObject var meetings = MeetingMonitor.shared
     @ObservedObject var tasks = TaskMonitor.shared
     @ObservedObject var privacy = PrivacyMonitor.shared
+    @ObservedObject var activities = ActivityCenter.shared
+    @ObservedObject var capture = QuickCapture.shared
+    @ObservedObject var whatsNew = WhatsNew.shared
     // Visor: held, not observed, so their init reads the current level before the
     // first key press (showHUD reads rawBrightness directly). Observing them
     // re-rendered the whole notch on every system volume change.
@@ -35,6 +38,8 @@ struct ContentView: View {
     @Default(.showNotHumanFace) var showNotHumanFace
     @Default(.liquidGlass) var liquidGlass
     @Default(.hoverPeek) var hoverPeek
+    @Default(.peekOrder) private var peekOrder
+    @Default(.peekSecondLine) private var peekSecondLine
     @Default(.visualizerStyle) var visualizerStyle
 
     private var spectrumSize: CGSize {
@@ -66,25 +71,54 @@ struct ContentView: View {
         )
     }
 
-    // Visor: the one line a hover peek shows, most time-sensitive first.
+    // Visor: the lines a hover peek shows, in the order chosen in Settings.
     private enum PeekLine {
         case timer(ClosedRange<Date>)
+        case meeting(EventModel)
         case task(TodoItem)
         case event(EventModel)
         case music
     }
 
-    private var peekLine: PeekLine? {
-        if let start = timer.startDate, let end = timer.endDate { return .timer(start...end) }
-        if let item = tasks.active { return .task(item) }
+    private var peekLines: [PeekLine] {
         let now = Date()
-        if let next = CalendarManager.shared.events
-            .filter({ !$0.isAllDay && !$0.type.isReminder && $0.start > now && Calendar.current.isDateInToday($0.start) })
-            .min(by: { $0.start < $1.start }) {
-            return .event(next)
+        let meeting = meetings.active ?? CalendarManager.shared.nextMeeting(grace: 0)
+            .flatMap { Calendar.current.isDateInToday($0.start) ? $0 : nil }
+        var lines: [PeekLine] = []
+        for kind in peekOrder {
+            switch kind {
+            case .timer:
+                if let start = timer.startDate, let end = timer.endDate { lines.append(.timer(start...end)) }
+            case .meeting:
+                if let meeting { lines.append(.meeting(meeting)) }
+            case .task:
+                if let item = tasks.active { lines.append(.task(item)) }
+            case .event:
+                // The call already has its own line; this is the next thing besides it.
+                let next = CalendarManager.shared.events
+                    .filter { !$0.isAllDay && !$0.type.isReminder && $0.start > now && Calendar.current.isDateInToday($0.start)
+                        && $0.id != meeting?.id }
+                    .min { $0.start < $1.start }
+                if let next { lines.append(.event(next)) }
+            case .music:
+                if musicManager.isPlaying { lines.append(.music) }
+            }
+            if lines.count == (peekSecondLine ? 2 : 1) { break }
         }
-        if musicManager.isPlaying { return .music }
-        return nil
+        return lines
+    }
+
+    private var peekLine: PeekLine? { peekLines.first }
+
+    @ViewBuilder
+    private func PeekLinesView(_ lines: [PeekLine]) -> some View {
+        VStack(spacing: 2) {
+            ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
+                PeekLineView(line)
+                    .font(index == 0 ? .subheadline : .caption)
+                    .opacity(index == 0 ? 1 : 0.7)
+            }
+        }
     }
 
     @ViewBuilder
@@ -94,6 +128,14 @@ struct ContentView: View {
             case .timer(let range):
                 Image(systemName: "timer")
                 Text(timerInterval: range, countsDown: true).monospacedDigit()
+            case .meeting(let meeting):
+                Image(systemName: "video.fill")
+                Text(meeting.title)
+                if meeting.start > Date() {
+                    Text(meeting.start, style: .relative).monospacedDigit()
+                } else {
+                    Text(meeting.meetingURL.flatMap(MeetingLink.provider) ?? String(localized: "Now"))
+                }
             case .task(let item):
                 Image(systemName: "checklist")
                 Text(item.title)
@@ -108,7 +150,6 @@ struct ContentView: View {
                 Text("\(musicManager.songTitle) – \(musicManager.artistName)")
             }
         }
-        .font(.subheadline)
         .foregroundStyle(.gray)
         .lineLimit(1)
         .frame(maxWidth: computedChinWidth - 24)
@@ -119,7 +160,7 @@ struct ContentView: View {
     @ViewBuilder
     private var privacyDots: some View {
         if vm.notchState == .closed, vm.effectiveClosedNotchHeight > 0,
-           privacy.cameraInUse || privacy.micInUse {
+           Defaults[.showPrivacyIndicators], privacy.cameraInUse || privacy.micInUse {
             HStack(spacing: 3) {
                 if privacy.cameraInUse { Circle().fill(.green).frame(width: 6, height: 6) }
                 if privacy.micInUse { Circle().fill(.orange).frame(width: 6, height: 6) }
@@ -180,7 +221,10 @@ struct ContentView: View {
 
     private var wingAccessory: WingAccessory? {
         if meetings.active != nil { return .meeting }
+        let activity = activities.top
+        if let activity, activity.state == .waiting { return .activity(activity) }
         if let deadline = tasks.active?.deadline { return .task(deadline) }
+        if let activity { return .activity(activity) }
         if let fraction = downloads.fraction { return .download(fraction) }
         if let start = timer.startDate, let end = timer.endDate { return .timer(start...end) }
         if timer.isRinging { return .bell }
@@ -316,13 +360,7 @@ struct ContentView: View {
                         }
                     }
                     .sensoryFeedback(.alignment, trigger: haptics)
-                    .contextMenu {
-                        Button("Settings") {
-                            DispatchQueue.main.async {
-                                SettingsWindowController.shared.showWindow()
-                            }
-                        }
-                    }
+                    .contextMenu { NotchContextMenu(view: coordinator.currentView, isOpen: vm.notchState == .open) }
                 if vm.chinHeight > 0 {
                     Rectangle()
                         .fill(Color.black.opacity(0.01))
@@ -481,10 +519,15 @@ struct ContentView: View {
                               .padding(.top, 4)
                               .padding(.bottom, 12)
                               .transition(.scale(scale: 0.85, anchor: .top).combined(with: .opacity))
-                      } else if isPeeking && vm.notchState == .closed, let line = peekLine {
-                          PeekLineView(line)
+                      } else if isPeeking && vm.notchState == .closed, peekLine != nil {
+                          PeekLinesView(peekLines)
                               .padding(.bottom, 10)
                               .transition(.opacity.combined(with: .move(edge: .top)))
+                      } else if vm.notchState == .closed, !vm.hideOnClosed, let banner = activities.banner {
+                          BannerLine(banner: banner)
+                              .padding(.bottom, 10)
+                              .transition(.opacity.combined(with: .move(edge: .top)))
+                              .id(banner.shownAt)
                       }
                   }
               }
@@ -494,6 +537,7 @@ struct ContentView: View {
                   || (coordinator.sneakPeek.show && (coordinator.sneakPeek.type != .music) && (vm.notchState == .closed))
                   || (isPeeking && vm.notchState == .closed)
                   || (timer.isAlerting && vm.notchState == .closed && !vm.hideOnClosed)
+                  || (activities.banner != nil && vm.notchState == .closed && !vm.hideOnClosed)
               ) { view in
                   view
                       .fixedSize()
@@ -501,11 +545,19 @@ struct ContentView: View {
               .zIndex(2)
             if vm.notchState == .open {
                 VStack {
+                    if capture.isActive {
+                        NotchCaptureView()
+                    } else if whatsNew.isPending {
+                        WhatsNewCard()
+                    } else {
                     switch coordinator.currentView {
                     case .home:
                         NotchHomeView(albumArtNamespace: albumArtNamespace)
                     case .shelf:
                         ShelfView()
+                    case .dev:
+                        DevView()
+                    }
                     }
                 }
                 .transition(
@@ -542,9 +594,7 @@ struct ContentView: View {
     @ViewBuilder
     func AccessoryLiveActivity(_ accessory: WingAccessory) -> some View {
         HStack {
-            Image(systemName: accessory.leadingSymbol)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.white)
+            WingAccessoryLeading(accessory: accessory)
                 .frame(width: wingWidth, height: wingSide)
             Rectangle()
                 .fill(.black)

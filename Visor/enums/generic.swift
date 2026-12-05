@@ -9,6 +9,7 @@ public enum NotchState {
 public enum NotchViews {
     case home
     case shelf
+    case dev
 }
 
 enum MirrorShapeEnum: String, Defaults.Serializable {
@@ -26,4 +27,29 @@ enum SliderColorEnum: String, CaseIterable, Defaults.Serializable {
     case white = "White"
     case albumArt = "Match album art"
     case accent = "Accent color"
+}
+
+/// One kind of line the hover peek can show.
+enum PeekKind: String, CaseIterable, Defaults.Serializable {
+    case timer, meeting, task, event, music
+
+    var title: String {
+        switch self {
+        case .timer: String(localized: "Running timer")
+        case .meeting: String(localized: "Next video call")
+        case .task: String(localized: "Top task")
+        case .event: String(localized: "Next event today")
+        case .music: String(localized: "Now playing")
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .timer: "timer"
+        case .meeting: "video.fill"
+        case .task: "checklist"
+        case .event: "calendar"
+        case .music: "music.note"
+        }
+    }
 }

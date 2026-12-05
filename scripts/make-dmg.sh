@@ -63,6 +63,10 @@ security find-certificate -c "$SIGN_IDENTITY" >/dev/null 2>&1 \
 for framework in "$STAGE/Visor.app/Contents/Frameworks/"*; do
     codesign --force --sign "$SIGN_IDENTITY" --timestamp=none "$framework"
 done
+# The `visor` command-line tool, inside the bundle, is sealed before the app.
+for helper in "$STAGE/Visor.app/Contents/Helpers/"*; do
+    [ -f "$helper" ] && codesign --force --sign "$SIGN_IDENTITY" --timestamp=none "$helper"
+done
 # `requirements` is deliberately not preserved: Xcode's would pin the ad-hoc cdhash.
 codesign --force --sign "$SIGN_IDENTITY" --timestamp=none --preserve-metadata=entitlements,flags "$STAGE/Visor.app"
 codesign -dr - "$STAGE/Visor.app" 2>&1 | grep -q "certificate root" \

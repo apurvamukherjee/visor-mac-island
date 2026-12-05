@@ -11,11 +11,13 @@ import AppKit
 final class MeetingMonitor: ObservableObject {
     static let shared = MeetingMonitor()
 
-    /// How early the button appears, and how long into the call it stays.
-    private static let lead: TimeInterval = 2 * 60
-    private static let grace: TimeInterval = 5 * 60
+    /// How early the button appears, and how long into the call it stays (Settings › Calendar).
+    private var lead: TimeInterval { TimeInterval(Defaults[.meetingLead] * 60) }
+    private var grace: TimeInterval { TimeInterval(Defaults[.meetingGrace] * 60) }
 
     @Published private(set) var active: EventModel?
+    /// The active call's start has passed: Join stops counting down.
+    @Published private(set) var hasStarted = false
 
     private var task: Task<Void, Never>?
 
@@ -29,17 +31,22 @@ final class MeetingMonitor: ObservableObject {
         }
         task = Task { [weak self] in
             while !Task.isCancelled {
-                guard let meeting = CalendarManager.shared.nextMeeting(grace: Self.grace) else {
+                guard let self, let meeting = CalendarManager.shared.nextMeeting(grace: self.grace) else {
                     self?.active = nil
                     return
                 }
-                let showAt = meeting.start.addingTimeInterval(-Self.lead)
+                let showAt = meeting.start.addingTimeInterval(-self.lead)
                 if showAt > Date() {
-                    self?.active = nil
+                    self.active = nil
                     guard (try? await Task.sleep(for: .seconds(showAt.timeIntervalSinceNow))) != nil else { return }
                 }
-                self?.active = meeting
-                let hideAt = meeting.start.addingTimeInterval(Self.grace)
+                self.hasStarted = meeting.start <= Date()
+                self.active = meeting
+                if !self.hasStarted {
+                    guard (try? await Task.sleep(for: .seconds(max(0, meeting.start.timeIntervalSinceNow)))) != nil else { return }
+                    self.hasStarted = true
+                }
+                let hideAt = meeting.start.addingTimeInterval(self.grace)
                 guard (try? await Task.sleep(for: .seconds(max(0, hideAt.timeIntervalSinceNow)))) != nil else { return }
             }
         }

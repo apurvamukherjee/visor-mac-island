@@ -1,0 +1,221 @@
+import Defaults
+import SwiftUI
+
+/// The Dev tab: builds and agents on the left, local servers on the right.
+struct DevView: View {
+    @ObservedObject private var activities = ActivityCenter.shared
+    @ObservedObject private var scanner = PortScanner.shared
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            column("Activity", systemImage: "sparkles") {
+                if activities.recent.isEmpty {
+                    emptyActivity
+                } else {
+                    ForEach(activities.recent.prefix(12), id: \.rowID) { ActivityRow(activity: $0) }
+                }
+            }
+            Divider().overlay(Color.white.opacity(0.08))
+            column("Servers", systemImage: "server.rack") {
+                if scanner.ports.isEmpty {
+                    placeholder("Nothing is listening on localhost.")
+                } else {
+                    ForEach(scanner.ports) { PortRow(port: $0, stopping: scanner.stopping.contains($0.pid)) }
+                }
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 4)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        // Ports are read only while the tab is on screen.
+        .task {
+            while !Task.isCancelled {
+                await scanner.scan()
+                try? await Task.sleep(for: .seconds(5), tolerance: .seconds(1))
+            }
+        }
+    }
+
+    private func column<Content: View>(_ title: LocalizedStringKey, systemImage: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label(title, systemImage: systemImage)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.gray)
+                .textCase(.uppercase)
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 2) { content() }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func placeholder(_ text: LocalizedStringKey) -> some View {
+        Text(text)
+            .font(.callout)
+            .foregroundStyle(.gray)
+            .padding(.top, 6)
+    }
+
+    private var emptyActivity: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            placeholder("Builds and coding agents show up here.")
+            Button {
+                SettingsWindowController.shared.showWindow(pane: SettingsTab.developer.slug)
+            } label: {
+                Label("Connect Claude Code or Codex", systemImage: "link")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 10)
+                    .frame(height: 26)
+                    .background(Capsule().fill(Color.effectiveAccent))
+            }
+            .buttonStyle(PlainButtonStyle())
+        }
+    }
+}
+
+private extension Activity {
+    /// A run of the same id is a new row each time it starts.
+    var rowID: String { "\(id)@\(startedAt.timeIntervalSince1970)" }
+}
+
+private struct ActivityRow: View {
+    let activity: Activity
+    @State private var hovering = false
+
+    var body: some View {
+        Button {
+            ActivityCenter.shared.focus(activity)
+        } label: {
+            HStack(spacing: 8) {
+                ActivityGlyph(activity: activity, size: 11)
+                    .frame(width: 16, height: 16)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(activity.kind == .agent ? "\(activity.agentName) · \(activity.title)" : activity.title)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.white)
+                    if let message = activity.message {
+                        Text(message)
+                            .font(.system(size: 10))
+                            .foregroundStyle(.gray)
+                    }
+                }
+                .lineLimit(1)
+                .truncationMode(.middle)
+                Spacer(minLength: 4)
+                Text(activity.updatedAt, style: .relative)
+                    .font(.system(size: 10).monospacedDigit())
+                    .foregroundStyle(.gray)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+            .padding(.horizontal, 6)
+            .frame(height: 30)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(.white.opacity(hovering ? 0.08 : 0)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PlainButtonStyle())
+        .onHover { hovering = $0 }
+        .help(activity.appBundleID == nil ? ActivityGlyph.label(activity) : "Show in its terminal")
+        .contextMenu {
+            Button("Dismiss") { ActivityCenter.shared.dismiss(activity.id) }
+        }
+    }
+}
+
+private struct PortRow: View {
+    let port: ListeningPort
+    let stopping: Bool
+    @State private var copied = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Circle()
+                .fill(stopping ? Color.orange : Color.green)
+                .frame(width: 6, height: 6)
+            Text(":\(String(port.port))")
+                .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                .foregroundStyle(.white)
+            HStack(spacing: 3) {
+                if let folder = port.folder {
+                    Text(folder).foregroundStyle(.white.opacity(0.75))
+                        .truncationMode(.tail)
+                    Text("·")
+                }
+                Text(port.process).fixedSize()
+            }
+            .font(.system(size: 11))
+            .foregroundStyle(.gray)
+            .lineLimit(1)
+            Spacer(minLength: 4)
+            rowButton(copied ? "checkmark" : "doc.on.doc", label: "Copy URL") {
+                guard let url = port.url else { return }
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(url.absoluteString, forType: .string)
+                withAnimation(.smooth) { copied = true }
+                Task {
+                    try? await Task.sleep(for: .seconds(1.2))
+                    withAnimation(.smooth) { copied = false }
+                }
+            }
+            rowButton("safari", label: "Open in browser") {
+                if let url = port.url { NSWorkspace.shared.open(url) }
+            }
+            HoldToStopButton(disabled: stopping) { PortScanner.shared.stop(port) }
+        }
+        .padding(.horizontal, 6)
+        .frame(height: 30)
+    }
+
+    private func rowButton(_ systemImage: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.white)
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: 24, height: 24)
+                .background(Circle().fill(Color(nsColor: .secondarySystemFill)))
+        }
+        .buttonStyle(PlainButtonStyle())
+        .help(label)
+        .accessibilityLabel(label)
+    }
+}
+
+/// Stops a server only after a 0.8 s press, while a ring fills, so a stray
+/// click can't take down something you're working on.
+private struct HoldToStopButton: View {
+    let disabled: Bool
+    let action: () -> Void
+    @State private var progress: CGFloat = 0
+    private static let hold = 0.8
+
+    var body: some View {
+        ZStack {
+            Circle().fill(Color(nsColor: .secondarySystemFill))
+            Circle()
+                .trim(from: 0, to: progress)
+                .stroke(Color.red, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            Image(systemName: "stop.fill")
+                .font(.system(size: 9, weight: .bold))
+                .foregroundStyle(progress > 0 ? .red : .white)
+        }
+        .frame(width: 24, height: 24)
+        .opacity(disabled ? 0.4 : 1)
+        .contentShape(Circle())
+        .onLongPressGesture(minimumDuration: Self.hold) {
+            guard !disabled else { return }
+            NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+            action()
+            progress = 0
+        } onPressingChanged: { pressing in
+            guard !disabled else { return }
+            withAnimation(pressing ? .linear(duration: Self.hold) : .smooth) { progress = pressing ? 1 : 0 }
+        }
+        .help("Hold to stop")
+        .accessibilityLabel("Stop server")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { if !disabled { action() } }
+    }
+}

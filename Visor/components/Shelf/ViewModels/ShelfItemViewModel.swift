@@ -350,7 +350,14 @@ final class ShelfItemViewModel: ObservableObject {
                     // Write to pasteboard
                     pb.writeObjects(fileURLs as [NSURL])
                 } else {
-                    let strings = selected.map { $0.displayName }
+                    // Visor: the item itself, not its label, which drops a link's https://.
+                    let strings = selected.map { item -> String in
+                        switch item.kind {
+                        case .text(let string): string
+                        case .link(let url): url.absoluteString
+                        case .file: item.displayName
+                        }
+                    }
                     if !strings.isEmpty {
                         pb.setString(strings.joined(separator: "\n"), forType: .string)
                     }

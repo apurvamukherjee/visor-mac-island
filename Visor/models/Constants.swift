@@ -165,6 +165,9 @@ extension Defaults.Keys {
     static let homePanel = Key<HomePanel>("homePanel", default: .calendar)
     static let showWeather = Key<Bool>("showWeather", default: false)
     static let meetingAlerts = Key<Bool>("meetingAlerts", default: true)
+    /// Minutes before a call that Join appears, and how long into it it stays.
+    static let meetingLead = Key<Int>("meetingLead", default: 2)
+    static let meetingGrace = Key<Int>("meetingGrace", default: 5)
     static let hideCompletedReminders = Key<Bool>("hideCompletedReminders", default: true)
     static let sliderColor = Key<SliderColorEnum>(
         "sliderUseAlbumArtColor",
@@ -219,6 +222,8 @@ extension Defaults.Keys {
     static let copyOnDrag = Key<Bool>("copyOnDrag", default: false)
     static let autoRemoveShelfItems = Key<Bool>("autoRemoveShelfItems", default: false)
     static let expandedDragDetection = Key<Bool>("expandedDragDetection", default: true)
+    /// Keep the last things copied on the shelf's Clipboard side. Off by default.
+    static let clipboardHistory = Key<Bool>("clipboardHistory", default: false)
 
     // MARK: Calendar
     static let calendarSelectionState = Key<CalendarSelectionState>("calendarSelectionState", default: .all)
@@ -233,6 +238,23 @@ extension Defaults.Keys {
     static let syncReminders = Key<Bool>("syncReminders", default: false)
     /// The "Visor" list in Reminders. Stored by ID so renaming the list keeps the link.
     static let remindersListID = Key<String?>("remindersListID", default: nil)
+
+    /// Pause the music while a call has the microphone.
+    static let callPause = Key<CallPause>("callPause", default: .calls)
+
+    /// Quick capture attaches the browser's page; macOS asks once per browser.
+    static let captureBrowserPage = Key<Bool>("captureBrowserPage", default: true)
+
+    /// What the hover peek shows, first to last.
+    static let peekOrder = Key<[PeekKind]>("peekOrder", default: PeekKind.allCases)
+    static let peekSecondLine = Key<Bool>("peekSecondLine", default: true)
+
+    /// The version whose notes were last shown, for What's New.
+    static let lastSeenVersion = Key<String?>("lastSeenVersion", default: nil)
+
+    // MARK: Developer
+    /// The Dev tab: agents, builds sent with the `visor` tool, and local servers.
+    static let devTab = Key<Bool>("devTab", default: false)
 
     // MARK: Fullscreen Media Detection
     static let hideNotchOption = Key<HideNotchOption>("hideNotchOption", default: .nowPlayingOnly)

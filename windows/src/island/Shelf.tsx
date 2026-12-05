@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { useSettings } from '../settings/store';
 import { convertImage, copyText, imagesToPdf, openTarget, pdfToImages, report, reveal, share, startDrag } from '../native';
+import { ClipboardList, ClipCard } from './Clipboard';
 import { useThumbnail } from './queries';
 import { useShelf } from './store';
 
@@ -61,8 +62,11 @@ function Item({
 }
 
 export function Shelf() {
-  const { files, add, remove } = useShelf();
+  const { files, notes, add, remove } = useShelf();
   const [selected, setSelected] = useState<string[]>([]);
+  const clipboardHistory = useSettings((s) => s.clipboardHistory);
+  const [side, setSide] = useState<'files' | 'clipboard'>('files');
+  const showClipboard = clipboardHistory && side === 'clipboard';
   // Conversions take a moment (a long PDF, a folder of photos), so the buttons say so and don't stack up.
   const [busy, setBusy] = useState(0);
   const canCopyText = useSettings((s) => s.copyText);
@@ -107,8 +111,22 @@ export function Shelf() {
       </button>
       {/* A click on the empty part of the shelf clears the selection, as in Explorer. */}
       <div className="shelf-zone shelf-main" onClick={(e) => e.target === e.currentTarget && setSelected([])}>
-        {files.length ? (
+        {clipboardHistory && (
+          <div className="shelf-sides" role="tablist" aria-label="Shelf">
+            {(['files', 'clipboard'] as const).map((s) => (
+              <button key={s} role="tab" aria-selected={side === s} onClick={() => setSide(s)}>
+                {s === 'files' ? 'Files' : 'Clipboard'}
+              </button>
+            ))}
+          </div>
+        )}
+        {showClipboard ? (
+          <ClipboardList />
+        ) : files.length || notes.length ? (
           <ul className="shelf-files" aria-label="Shelf" aria-multiselectable onClick={(e) => e.target === e.currentTarget && setSelected([])}>
+            {notes.map((n) => (
+              <ClipCard key={n} text={n} pinned />
+            ))}
             {files.map((p) => (
               <Item
                 key={p}
@@ -123,7 +141,7 @@ export function Shelf() {
         ) : (
           <p className="shelf-empty">Drop files here to keep them close</p>
         )}
-        {chosen.length === 0 && files.length > 1 && (
+        {!showClipboard && chosen.length === 0 && files.length > 1 && (
           <div className="shelf-actions">
             <button onClick={() => remove(files)}>Clear shelf</button>
           </div>
@@ -135,7 +153,7 @@ export function Shelf() {
             </span>
           </div>
         )}
-        {chosen.length > 0 && busy === 0 && (
+        {!showClipboard && chosen.length > 0 && busy === 0 && (
           <div className="shelf-actions">
             {only && <button onClick={() => reveal(only).catch(report)}>Show in Explorer</button>}
             {images.length === chosen.length && (

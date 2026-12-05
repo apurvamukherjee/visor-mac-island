@@ -19,6 +19,7 @@ pub struct Native {
     hide_in_fullscreen: bool,
     launch_at_login: bool,
     edge_glow: bool,
+    clipboard_history: bool,
 }
 
 #[tauri::command]
@@ -27,6 +28,7 @@ pub fn apply_settings(app: AppHandle, settings: Native) -> Result<()> {
     HIDE_IN_FULLSCREEN.store(settings.hide_in_fullscreen, Ordering::Relaxed);
     HIDE_FROM_CAPTURE.store(settings.hide_from_capture, Ordering::Relaxed);
     crate::glow::ENABLED.store(settings.edge_glow, Ordering::Relaxed);
+    crate::clipboard::HISTORY.store(settings.clipboard_history, Ordering::Relaxed);
     for (label, window) in app.webview_windows() {
         if label.starts_with("island-") || label.starts_with("glow-") {
             capture(&window)?;

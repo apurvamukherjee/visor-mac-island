@@ -33,8 +33,19 @@ targets:
         embed: true
       - package: Defaults
       - package: KeyboardShortcuts
+      # The `visor` tool rides inside the app, in Contents/Helpers: beside the
+      # Visor binary it would clash on a case-insensitive disk.
+      - target: VisorCLI
+        embed: true
+        codeSign: true
+        copy:
+          destination: wrapper
+          subpath: Contents/Helpers
     sources:
       - path: Visor
+      # Read by What's New after an update.
+      - path: CHANGELOG.md
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.apurvamukherjee.visor
@@ -67,6 +78,23 @@ targets:
         NSLocalNetworkUsageDescription: "Visor finds Chromecast and Google Cast speakers on your network to show what they're playing."
         NSBonjourServices:
           - _googlecast._tcp
+        CFBundleURLTypes:
+          - CFBundleURLName: com.apurvamukherjee.visor
+            CFBundleURLSchemes:
+              - visor
+  VisorCLI:
+    type: tool
+    platform: macOS
+    sources:
+      - path: VisorCLI
+      # The links it sends are the ones the app reads.
+      - path: Visor/models/VisorCommand.swift
+    settings:
+      base:
+        PRODUCT_NAME: visor
+        PRODUCT_BUNDLE_IDENTIFIER: com.apurvamukherjee.visor.cli
+        CODE_SIGN_STYLE: Automatic
+        SKIP_INSTALL: YES
 schemes:
   Visor:
     build:

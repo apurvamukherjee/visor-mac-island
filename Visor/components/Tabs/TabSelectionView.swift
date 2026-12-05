@@ -1,19 +1,28 @@
+import Defaults
 import SwiftUI
 
 struct TabModel: Identifiable {
-    let id = UUID()
     let icon: String
+    let label: LocalizedStringKey
     let view: NotchViews
+    var id: NotchViews { view }
 }
-
-let tabs = [
-    TabModel(icon: "house.fill", view: .home),
-    TabModel(icon: "tray.fill", view: .shelf)
-]
 
 struct TabSelectionView: View {
     @ObservedObject var coordinator = VisorViewCoordinator.shared
+    @ObservedObject private var shelf = ShelfStateViewModel.shared
+    @Default(.devTab) private var devTab
+    @Default(.visorShelf) private var shelfEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace var animation
+
+    private var tabs: [TabModel] {
+        var tabs = [TabModel(icon: "house.fill", label: "Home", view: .home)]
+        if shelfEnabled { tabs.append(TabModel(icon: "tray.fill", label: "Shelf", view: .shelf)) }
+        if devTab { tabs.append(TabModel(icon: "chevron.left.forwardslash.chevron.right", label: "Dev", view: .dev)) }
+        return tabs
+    }
+
     var body: some View {
         HStack(spacing: 0) {
             ForEach(tabs) { tab in
@@ -24,7 +33,7 @@ struct TabSelectionView: View {
                         coordinator.currentView = tab.view
                     }
                 } label: {
-                    Image(systemName: tab.icon)
+                    icon(for: tab)
                         .padding(.horizontal, 15)
                         .contentShape(Capsule())
                 }
@@ -43,8 +52,39 @@ struct TabSelectionView: View {
                             .hidden()
                     }
                 }
+                .help(Text(tab.label))
+                .accessibilityLabel(tab.view == .shelf && shelf.items.count > 0
+                    ? Text("Shelf, \(shelf.items.count) items") : Text(tab.label))
             }
         }
         .clipShape(Capsule())
+    }
+
+    // Visor: the shelf's count rides on its icon, and the tray bounces as each
+    // item lands (a screenshot included), so it's seen without opening the tab.
+    @ViewBuilder
+    private func icon(for tab: TabModel) -> some View {
+        let image = Image(systemName: tab.icon)
+        if tab.view == .shelf {
+            image
+                .symbolEffect(.bounce, value: reduceMotion ? 0 : shelf.items.count)
+                .overlay(alignment: .topTrailing) {
+                    if shelf.items.count > 0 {
+                        Text(shelf.items.count > 99 ? "99+" : "\(shelf.items.count)")
+                            .font(.system(size: 9, weight: .bold).monospacedDigit())
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 4)
+                            .frame(minWidth: 14, minHeight: 14)
+                            .background(Capsule().fill(Color.effectiveAccent))
+                            .offset(x: 10, y: -7)
+                            .contentTransition(.numericText())
+                            .animation(.smooth, value: shelf.items.count)
+                            .transition(.scale.combined(with: .opacity))
+                            .accessibilityHidden(true)
+                    }
+                }
+        } else {
+            image
+        }
     }
 }

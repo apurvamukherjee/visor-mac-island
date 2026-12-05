@@ -136,7 +136,9 @@ pub async fn copy_text(path: String) -> Result<()> {
     let max = OcrEngine::MaxImageDimension()?;
     // ponytail: refuses oversized images instead of scaling them down; scale first if anyone hits it.
     if bitmap.PixelWidth()? as u32 > max || bitmap.PixelHeight()? as u32 > max {
-        return Err(Error(format!("This image is too large to read; Windows reads up to {max} px")));
+        return Err(Error(format!(
+            "This image is too large to read; Windows reads up to {max} px"
+        )));
     }
     let engine = OcrEngine::TryCreateFromUserProfileLanguages()
         .map_err(|_| Error("Windows has no text recognition for your languages; add one in Settings › Time & language".into()))?;

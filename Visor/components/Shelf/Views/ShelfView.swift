@@ -1,3 +1,4 @@
+import Defaults
 import SwiftUI
 import AppKit
 import QuickLook
@@ -8,6 +9,8 @@ struct ShelfView: View {
     @StateObject var selection = ShelfSelectionModel.shared
     @StateObject private var quickLookService = QuickLookService()
     private let spacing: CGFloat = 8
+    @Default(.clipboardHistory) private var clipboardHistory
+    @State private var showsClipboard = false
 
     var body: some View {
         HStack(spacing: 12) {
@@ -56,14 +59,34 @@ struct ShelfView: View {
                 style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: [10])
             )
             .overlay {
-                content
-                    .padding()
+                Group {
+                    if clipboardHistory && showsClipboard {
+                        ClipboardStrip()
+                    } else {
+                        content
+                    }
+                }
+                .padding()
+                .padding(.top, clipboardHistory ? 14 : 0)
+            }
+            .overlay(alignment: .top) {
+                if clipboardHistory {
+                    Picker("Shelf", selection: $showsClipboard.animation(.smooth)) {
+                        Text("Files").tag(false)
+                        Text("Clipboard").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .controlSize(.mini)
+                    .fixedSize()
+                    .padding(.top, 6)
+                }
             }
             .transaction { transaction in
                 transaction.animation = vm.animation
             }
             .overlay(alignment: .topTrailing) {
-                if !tvm.isEmpty {
+                if !tvm.isEmpty && !(clipboardHistory && showsClipboard) {
                     Button("Clear", systemImage: "trash") {
                         tvm.removeAll()
                         selection.clear()
