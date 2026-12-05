@@ -4,6 +4,10 @@ What changed in each Visor release. Downloads are on the [Releases](https://gith
 
 Versions are `MAJOR.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 
+## 3.18.3 (build 72) · 2026-12-05
+
+- **Softer lyrics on the lock screen.** The lines further from the one being sung are softened, and their first letters were cut off in a straight edge where the lyrics begin. They now fade out evenly on every side, with the words exactly where they were.
+
 ## 3.18.2 (build 71) · 2026-12-05
 
 - **An alert when a timer ends.** Turn on "Alert when a timer ends" in Settings and a finished timer opens out of the notch, like the iPhone's Dynamic Island: "Timer · Done" with Repeat and Stop. The chime keeps ringing until you answer it, for up to a minute, and hovering the notch leaves the alert in place so its buttons are easy to reach. Off by default; with it off, the timer ends with a bell and one chime as before.
