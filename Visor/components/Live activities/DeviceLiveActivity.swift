@@ -7,8 +7,9 @@ import SceneKit
 import SwiftUI
 
 /// What the closed notch grows into when AirPods, OnePlus Buds, the JBL
-/// soundbar or a Marshall Major IV connect: the device's model turning
-/// slowly under the notch, with its name beside it.
+/// soundbar or a Marshall Major IV connect: the device's model under the
+/// notch with its name. The OnePlus Buds and the soundbar have stages of
+/// their own; AirPods and the headset share the model-left layout.
 struct DeviceLiveActivity: View {
     let device: DeviceMonitor.Connected
     /// The hardware notch's height, kept clear so nothing hides behind it.
@@ -21,56 +22,71 @@ struct DeviceLiveActivity: View {
     var body: some View {
         VStack(spacing: 0) {
             Color.clear.frame(height: notchHeight)
-            HStack(spacing: 12) {
-                DeviceModelView(kind: device.kind)
-                    .frame(width: 150, height: 84)
-                    .background {
-                        RadialGradient(colors: [device.kind.glow.opacity(0.35), .clear], center: .center,
-                                       startRadius: 0, endRadius: 60)
-                    }
-                    // The scene grows and spins itself in; SwiftUI only fades the glow.
-                    .opacity(appeared ? 1 : 0)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    if device.kind == .marshallMajor {
-                        MajorTitle()
-                        Text("Connected")
-                            .font(.subheadline)
-                            .foregroundStyle(.gray)
-                    } else {
-                        Text(device.name)
-                            .font(.headline)
-                            .foregroundStyle(.white)
-                            .lineLimit(1)
-                        if let battery = device.battery {
-                            BatteryRow(battery: battery)
-                                .transition(.opacity)
-                        } else {
-                            Text("Connected")
-                                .font(.subheadline)
-                                .foregroundStyle(.gray)
-                        }
-                    }
-                }
-                .animation(.smooth, value: device.battery)
-                .offset(x: appeared ? 0 : -8)
-                .opacity(appeared ? 1 : 0)
-                Spacer(minLength: 0)
-                // The headset's wordmark leaves no room for the battery row
-                // under it, so its one level gets the space on the right.
-                if device.kind == .marshallMajor {
-                    BatteryRing(level: device.battery?.main, tint: device.kind.glow)
-                        .scaleEffect(appeared ? 1 : 0.8)
-                        .opacity(appeared ? 1 : 0)
-                }
+            switch device.kind {
+            case .oneplusBuds:
+                OnePlusStage(device: device)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 10)
+            case .jblBar:
+                JBLStage(device: device)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 8)
+            case .airpods, .marshallMajor:
+                modelLeft
             }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 10)
         }
         .frame(width: Self.width)
         .onAppear {
             withAnimation(.spring(response: 0.45, dampingFraction: 0.8)) { appeared = true }
         }
+    }
+
+    private var modelLeft: some View {
+        HStack(spacing: 12) {
+            DeviceModelView(kind: device.kind)
+                .frame(width: 150, height: 84)
+                .background {
+                    RadialGradient(colors: [device.kind.glow.opacity(0.35), .clear], center: .center,
+                                   startRadius: 0, endRadius: 60)
+                }
+                // The scene grows and spins itself in; SwiftUI only fades the glow.
+                .opacity(appeared ? 1 : 0)
+
+            VStack(alignment: .leading, spacing: 2) {
+                if device.kind == .marshallMajor {
+                    MajorTitle()
+                    Text("Connected")
+                        .font(.subheadline)
+                        .foregroundStyle(.gray)
+                } else {
+                    Text(device.name)
+                        .font(.headline)
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                    if let battery = device.battery {
+                        BatteryRow(battery: battery)
+                            .transition(.opacity)
+                    } else {
+                        Text("Connected")
+                            .font(.subheadline)
+                            .foregroundStyle(.gray)
+                    }
+                }
+            }
+            .animation(.smooth, value: device.battery)
+            .offset(x: appeared ? 0 : -8)
+            .opacity(appeared ? 1 : 0)
+            Spacer(minLength: 0)
+            // The headset's wordmark leaves no room for the battery row
+            // under it, so its one level gets the space on the right.
+            if device.kind == .marshallMajor {
+                BatteryRing(level: device.battery?.main, tint: device.kind.glow)
+                    .scaleEffect(appeared ? 1 : 0.8)
+                    .opacity(appeared ? 1 : 0)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 10)
     }
 }
 

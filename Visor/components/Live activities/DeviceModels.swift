@@ -51,19 +51,11 @@ enum DeviceModels {
         let (low, high) = model.boundingBox
         let footprint = CGFloat(max(high.x - low.x, high.z - low.z)) * CGFloat(kind.scale)
 
-        // Arrives small and spinning fast, then eases into the slow turn.
-        // The ease ends at exactly the turntable's speed, so there is no
-        // hitch where one action hands over to the next.
-        model.scale = SCNVector3(kind.scale * 0.55, kind.scale * 0.55, kind.scale * 0.55)
-        model.eulerAngles.y = -.pi / 5
-        let grow = SCNAction.scale(to: CGFloat(kind.scale), duration: 0.7)
-        // Ease-out-back: a few percent past full size, then settles, like a thing set down.
-        grow.timingFunction = { t in 1 + 2.2 * pow(t - 1, 3) + 1.2 * pow(t - 1, 2) }
-        let arrive = SCNAction.rotateBy(x: 0, y: 2 * .pi, z: 0, duration: spinIn)
-        let endSpeed = Float(spinIn / turn)
-        arrive.timingFunction = { t in (1 - endSpeed) * (1 - pow(1 - t, 3)) + endSpeed * t }
-        let spin = SCNAction.repeatForever(.rotateBy(x: 0, y: 2 * .pi, z: 0, duration: turn))
-        model.runAction(.group([grow, .sequence([arrive, spin])]))
+        if kind == .jblBar {
+            slideIn(model, scale: kind.scale)
+        } else {
+            turnIn(model, scale: kind.scale)
+        }
         scene.rootNode.addChildNode(model)
 
         // A soft contact shadow that stays put while the model turns above it.
@@ -81,10 +73,54 @@ enum DeviceModels {
         camera.name = "camera"
         camera.camera = SCNCamera()
         camera.camera?.fieldOfView = 28
+        // The soundbar fills a wide strip: framed by its width, not its height.
+        if kind == .jblBar {
+            camera.camera?.projectionDirection = .horizontal
+            camera.camera?.fieldOfView = 40
+        }
         camera.position = SCNVector3(0, 0.55, 4)
         camera.look(at: SCNVector3(0, -0.05, 0))
         scene.rootNode.addChildNode(camera)
         return scene
+    }
+
+    /// Arrives small and spinning fast, then eases into the slow turn. The
+    /// ease ends at exactly the turntable's speed, so there is no hitch
+    /// where one action hands over to the next.
+    private static func turnIn(_ model: SCNNode, scale: Float) {
+        model.scale = SCNVector3(scale * 0.55, scale * 0.55, scale * 0.55)
+        model.eulerAngles.y = -.pi / 5
+        let grow = SCNAction.scale(to: CGFloat(scale), duration: 0.7)
+        // Ease-out-back: a few percent past full size, then settles, like a thing set down.
+        grow.timingFunction = { t in 1 + 2.2 * pow(t - 1, 3) + 1.2 * pow(t - 1, 2) }
+        let arrive = SCNAction.rotateBy(x: 0, y: 2 * .pi, z: 0, duration: spinIn)
+        let endSpeed = Float(spinIn / turn)
+        arrive.timingFunction = { t in (1 - endSpeed) * (1 - pow(1 - t, 3)) + endSpeed * t }
+        let spin = SCNAction.repeatForever(.rotateBy(x: 0, y: 2 * .pi, z: 0, duration: turn))
+        model.runAction(.group([grow, .sequence([arrive, spin])]))
+    }
+
+    /// The soundbar's own entrance: it glides in from the right, turned a
+    /// little, settles square to the camera for its power-on, then sways
+    /// gently side to side. A full turn would spend half its time showing
+    /// the back panel.
+    private static func slideIn(_ model: SCNNode, scale: Float) {
+        model.scale = SCNVector3(scale * 0.85, scale * 0.85, scale * 0.85)
+        model.position.x = 2.4
+        model.eulerAngles.y = -0.55
+        let glide = SCNAction.group([
+            .move(to: SCNVector3(0, 0, 0), duration: 0.8),
+            .rotateTo(x: 0, y: 0, z: 0, duration: 0.8),
+            .scale(to: CGFloat(scale), duration: 0.8),
+        ])
+        glide.timingFunction = { t in 1 + 2.2 * pow(t - 1, 3) + 1.2 * pow(t - 1, 2) }
+        let left = SCNAction.rotateTo(x: 0, y: 0.32, z: 0, duration: 2.6)
+        left.timingMode = .easeInEaseOut
+        let right = SCNAction.rotateTo(x: 0, y: -0.32, z: 0, duration: 2.6)
+        right.timingMode = .easeInEaseOut
+        let firstLeft = SCNAction.rotateTo(x: 0, y: 0.32, z: 0, duration: 1.3)
+        firstLeft.timingMode = .easeInEaseOut
+        model.runAction(.sequence([glide, .wait(duration: 1.6), firstLeft, .repeatForever(.sequence([right, left]))]))
     }
 
     private static func node(for kind: DeviceKind) -> SCNNode {
@@ -132,111 +168,6 @@ enum DeviceModels {
                              stem: Stem(length: 0.34, flatten: 1, taper: 0.85, cap: grille, strip: tip))
             liftOut(bud, to: SCNVector3(0.4 * side, 0.3, 0), from: shell.position.y, order: side < 0 ? 0 : 1)
             root.addChildNode(bud)
-        }
-        return wrapped(root)
-    }
-
-    // MARK: OnePlus Buds 3
-
-    private static func oneplusBuds() -> SCNNode {
-        // Mirror-polished steel blue: the buds read as chrome, the case as matte.
-        let chrome = material(NSColor(red: 0.58, green: 0.7, blue: 0.88, alpha: 1), metalness: 1, roughness: 0.08)
-        let tip = material(NSColor(red: 0.42, green: 0.58, blue: 0.78, alpha: 1), roughness: 0.7)
-        let matte = material(NSColor(red: 0.47, green: 0.64, blue: 0.84, alpha: 1), roughness: 0.42, clearCoat: 0.25)
-        let root = SCNNode()
-
-        let shell = earCase(size: SCNVector3(0.7, 0.46, 0.36), chamfer: 0.12, body: matte, seam: -0.15)
-        // Unlit: polished lettering disappeared into the matte blue in renders.
-        let lettering = unlit(DeviceTextures.oneplusLogo)
-        lettering.transparencyMode = .aOne
-        let logo = SCNNode(geometry: SCNPlane(width: 0.4, height: 0.06))
-        logo.geometry?.firstMaterial = lettering
-        // On the lid, so it lifts with it.
-        let lid = shell.childNode(withName: "lid", recursively: true)
-        logo.position = SCNVector3(0, 0, 0.181)
-        lid?.addChildNode(logo)
-        shell.position.y = -0.44
-        root.addChildNode(shell)
-
-        for side: CGFloat in [-1, 1] {
-            let bud = earbud(side: side, shell: chrome, tip: tip,
-                             stem: Stem(length: 0.44, flatten: 0.7, taper: 0.8, cap: meshGrille(NSColor(white: 0.55, alpha: 1)), strip: nil))
-            // Staggered like the product shot, one bud a little lower.
-            liftOut(bud, to: SCNVector3(0.42 * side, side < 0 ? 0.36 : 0.26, 0), from: shell.position.y, order: side < 0 ? 0 : 1)
-            root.addChildNode(bud)
-        }
-        return wrapped(root)
-    }
-
-    // MARK: JBL Cinema SB510
-
-    private static func jblBar() -> SCNNode {
-        let shell = material(NSColor(white: 0.1, alpha: 1), roughness: 0.55)
-        let root = SCNNode()
-
-        let body = SCNNode(geometry: SCNBox(width: 2.6, height: 0.3, length: 0.44, chamferRadius: 0.07))
-        body.geometry?.firstMaterial = shell
-        root.addChildNode(body)
-
-        let grille = SCNNode(geometry: SCNPlane(width: 2.44, height: 0.2))
-        let grilleMaterial = SCNMaterial()
-        grilleMaterial.lightingModel = .physicallyBased
-        grilleMaterial.diffuse.contents = DeviceTextures.perforation
-        grilleMaterial.diffuse.wrapS = .repeat
-        grilleMaterial.diffuse.wrapT = .repeat
-        grilleMaterial.diffuse.contentsTransform = SCNMatrix4MakeScale(40, 3.3, 1)
-        grilleMaterial.roughness.contents = 0.9
-        grille.geometry?.firstMaterial = grilleMaterial
-        grille.position = SCNVector3(0, -0.005, 0.2215)
-        root.addChildNode(grille)
-
-        let badge = SCNNode(geometry: SCNPlane(width: 0.2, height: 0.075))
-        badge.geometry?.firstMaterial = unlit(DeviceTextures.jblBadge)
-        badge.position = SCNVector3(-1.0, -0.005, 0.224)
-        root.addChildNode(badge)
-
-        // Power, input and volume on top, and a white status light behind the grille.
-        let key = material(NSColor(white: 0.16, alpha: 1), roughness: 0.35)
-        for offset: CGFloat in [-0.18, -0.06, 0.06, 0.18] {
-            let button = SCNNode(geometry: SCNCylinder(radius: 0.028, height: 0.012))
-            button.geometry?.firstMaterial = key
-            button.position = SCNVector3(offset, 0.152, 0.02)
-            root.addChildNode(button)
-        }
-        // Brushed gunmetal band along the top front edge.
-        let trim = SCNNode(geometry: SCNBox(width: 2.5, height: 0.012, length: 0.02, chamferRadius: 0.005))
-        trim.geometry?.firstMaterial = material(NSColor(white: 0.35, alpha: 1), metalness: 1, roughness: 0.32)
-        trim.position = SCNVector3(0, 0.128, 0.212)
-        root.addChildNode(trim)
-
-        // Powers on as it arrives: the status light sweeps open, then settles dim.
-        let status = SCNNode(geometry: SCNCapsule(capRadius: 0.006, height: 0.06))
-        status.geometry?.firstMaterial = unlit(NSColor(white: 1, alpha: 0.9))
-        status.eulerAngles.z = .pi / 2
-        status.position = SCNVector3(0, -0.07, 0.224)
-        status.scale = SCNVector3(1, 0.05, 1)
-        status.opacity = 0
-        let sweep = SCNAction.customAction(duration: 0.45) { node, elapsed in
-            let t = Float(elapsed / 0.45)
-            node.scale.y = CGFloat(0.05 + 0.95 * (1 - pow(1 - t, 3)))
-        }
-        status.runAction(.sequence([
-            .wait(duration: 0.5), .fadeIn(duration: 0.1), sweep, .wait(duration: 0.6), .fadeOpacity(to: 0.55, duration: 0.8),
-        ]))
-        root.addChildNode(status)
-
-        // The bass driver's first note: a tiny vertical pulse of the whole bar.
-        let swell = SCNAction.scale(to: 1.018, duration: 0.07)
-        swell.timingMode = .easeOut
-        let settle = SCNAction.scale(to: 1, duration: 0.3)
-        settle.timingMode = .easeInEaseOut
-        root.runAction(.sequence([.wait(duration: 0.75), swell, settle]))
-
-        for offset: CGFloat in [-1.1, 1.1] {
-            let foot = SCNNode(geometry: SCNBox(width: 0.18, height: 0.03, length: 0.3, chamferRadius: 0.01))
-            foot.geometry?.firstMaterial = material(NSColor(white: 0.04, alpha: 1), roughness: 0.95)
-            foot.position = SCNVector3(offset, -0.165, 0)
-            root.addChildNode(foot)
         }
         return wrapped(root)
     }
@@ -537,8 +468,8 @@ enum DeviceModels {
 
     /// A rounded rectangle centred on the origin; `hole` cuts it into a ring
     /// that wide, its opening rounded by `innerCorner` if given.
-    private static func roundedRect(_ width: CGFloat, _ height: CGFloat, corner: CGFloat, hole: CGFloat = 0,
-                                    innerCorner: CGFloat? = nil) -> NSBezierPath {
+    static func roundedRect(_ width: CGFloat, _ height: CGFloat, corner: CGFloat, hole: CGFloat = 0,
+                            innerCorner: CGFloat? = nil) -> NSBezierPath {
         let rect = NSRect(x: -width / 2, y: -height / 2, width: width, height: height)
         let path = NSBezierPath(roundedRect: rect, xRadius: corner, yRadius: corner)
         if hole > 0 {
@@ -550,7 +481,7 @@ enum DeviceModels {
 
     /// A polyline with each inner corner swapped for a curve `radius` long
     /// either side of it, sampled finely enough for a tube to look bent.
-    private static func rounded(_ corners: [SIMD3<Float>], radius: Float) -> [SIMD3<Float>] {
+    static func rounded(_ corners: [SIMD3<Float>], radius: Float) -> [SIMD3<Float>] {
         guard corners.count > 2 else { return corners }
         var points = [corners[0]]
         for index in 1..<(corners.count - 1) {
@@ -567,7 +498,7 @@ enum DeviceModels {
     }
 
     /// A round rod along `points`: a cylinder per segment and a ball at each joint.
-    private static func tube(_ points: [SIMD3<Float>], radius: CGFloat, _ body: SCNMaterial) -> SCNNode {
+    static func tube(_ points: [SIMD3<Float>], radius: CGFloat, _ body: SCNMaterial) -> SCNNode {
         let rod = SCNNode()
         for (start, finish) in zip(points, points.dropFirst()) where simd_distance(start, finish) > 0.0001 {
             let segment = SCNCylinder(radius: radius, height: CGFloat(simd_distance(start, finish)))
@@ -591,7 +522,7 @@ enum DeviceModels {
 
     /// Extrudes a profile with its edges rolled round, not cut flat. Both
     /// flatnesses are fine enough that corners and edges render smooth.
-    private static func shape(_ path: NSBezierPath, depth: CGFloat, chamfer: CGFloat, _ body: SCNMaterial) -> SCNShape {
+    static func shape(_ path: NSBezierPath, depth: CGFloat, chamfer: CGFloat, _ body: SCNMaterial) -> SCNShape {
         path.flatness = 0.0008
         let shape = SCNShape(path: path, extrusionDepth: depth)
         shape.chamferRadius = chamfer
@@ -608,7 +539,7 @@ enum DeviceModels {
 
     /// Lets the root keep its own turning while the model inside it can be
     /// offset to the visual centre.
-    private static func wrapped(_ node: SCNNode) -> SCNNode {
+    static func wrapped(_ node: SCNNode) -> SCNNode {
         let holder = SCNNode()
         holder.addChildNode(node)
         return holder
@@ -757,8 +688,8 @@ enum DeviceModels {
         return bud
     }
 
-    private static func material(_ color: Any, metalness: CGFloat = 0, roughness: CGFloat,
-                                 clearCoat: CGFloat = 0) -> SCNMaterial {
+    static func material(_ color: Any, metalness: CGFloat = 0, roughness: CGFloat,
+                         clearCoat: CGFloat = 0) -> SCNMaterial {
         let material = SCNMaterial()
         material.lightingModel = .physicallyBased
         material.diffuse.contents = color
@@ -771,7 +702,7 @@ enum DeviceModels {
     }
 
     /// The perforated mic mesh at a stem's foot.
-    private static func meshGrille(_ tint: NSColor) -> SCNMaterial {
+    static func meshGrille(_ tint: NSColor) -> SCNMaterial {
         let grille = material(DeviceTextures.perforation, metalness: 0.6, roughness: 0.5)
         grille.multiply.contents = tint
         grille.diffuse.wrapS = .repeat
@@ -780,7 +711,7 @@ enum DeviceModels {
         return grille
     }
 
-    private static func unlit(_ contents: Any) -> SCNMaterial {
+    static func unlit(_ contents: Any) -> SCNMaterial {
         let material = SCNMaterial()
         material.lightingModel = .constant
         material.diffuse.contents = contents

@@ -95,12 +95,13 @@ enum DeviceTextures {
         }
     }()
 
+    /// Futura stands in for the brand's geometric face, as in the notch title.
     static let oneplusLogo: NSImage = {
-        NSImage(size: NSSize(width: 400, height: 60), flipped: false) { rect in
+        NSImage(size: NSSize(width: 800, height: 120), flipped: false) { rect in
             let text = NSAttributedString(string: "ONEPLUS", attributes: [
-                .font: NSFont.systemFont(ofSize: 44, weight: .semibold),
-                .foregroundColor: NSColor(white: 0.92, alpha: 1),
-                .kern: 6,
+                .font: NSFont(name: "Futura-Medium", size: 84) ?? NSFont.systemFont(ofSize: 80, weight: .medium),
+                .foregroundColor: NSColor(white: 0.94, alpha: 1),
+                .kern: 16,
             ])
             let size = text.size()
             text.draw(at: NSPoint(x: (rect.width - size.width) / 2, y: (rect.height - size.height) / 2))
@@ -108,12 +109,13 @@ enum DeviceTextures {
         }
     }()
 
+    /// White heavy condensed capitals on the orange block, as on the grille.
     static let jblBadge: NSImage = {
-        NSImage(size: NSSize(width: 160, height: 60), flipped: false) { rect in
+        NSImage(size: NSSize(width: 320, height: 120), flipped: false) { rect in
             NSColor(red: 1, green: 0.4, blue: 0.05, alpha: 1).setFill()
-            NSBezierPath(roundedRect: rect, xRadius: 10, yRadius: 10).fill()
+            NSBezierPath(roundedRect: rect, xRadius: 12, yRadius: 12).fill()
             let text = NSAttributedString(string: "JBL", attributes: [
-                .font: NSFont.systemFont(ofSize: 40, weight: .heavy),
+                .font: NSFont(name: "HelveticaNeue-CondensedBlack", size: 104) ?? NSFont.systemFont(ofSize: 92, weight: .black),
                 .foregroundColor: NSColor.white,
             ])
             let size = text.size()
@@ -121,4 +123,18 @@ enum DeviceTextures {
             return true
         }
     }()
+
+    /// A control's SF Symbol in light grey on clear, for the soundbar's buttons.
+    static func symbol(_ name: String) -> NSImage {
+        NSImage(size: NSSize(width: 64, height: 64), flipped: false) { rect in
+            let config = NSImage.SymbolConfiguration(pointSize: 40, weight: .semibold)
+                .applying(.init(paletteColors: [NSColor(white: 0.85, alpha: 1)]))
+            guard let glyph = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+                .withSymbolConfiguration(config) else { return false }
+            let size = glyph.size
+            glyph.draw(in: NSRect(x: (rect.width - size.width) / 2, y: (rect.height - size.height) / 2,
+                                  width: size.width, height: size.height))
+            return true
+        }
+    }
 }
