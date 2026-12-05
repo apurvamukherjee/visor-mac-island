@@ -197,7 +197,7 @@ Each new screenshot lands on the shelf the moment it's saved, ready to drag into
 </td>
 <td width="50%" valign="top">
 <h3><img src="assets/readme/icons/earbuds.svg" width="40" align="center"> &nbsp;Earbuds &amp; soundbar</h3>
-Connect AirPods, OnePlus Buds or a JBL soundbar and a 3D model of it turns slowly under the notch: the case lid swings open and the buds rise out, or the soundbar's light sweeps on with a small bass pulse, with its name and, for AirPods, the battery of each bud and the case.
+Connect AirPods, OnePlus Buds, a JBL soundbar or Marshall Major IV headphones and a 3D model of it turns slowly under the notch: the case lid swings open and the buds rise out, the soundbar's light sweeps on with a small bass pulse, or the headphones unfold and the brass knob clicks on, with its name and, for AirPods, the battery of each bud and the case.
 </td>
 </tr>
 <tr>

@@ -71,7 +71,7 @@ struct Appearance: View {
                 .settingAnchor("showDownloadProgress")
                 Defaults.Toggle(key: .deviceConnectAnimation) {
                     Text("Show audio devices connecting")
-                    Text("AirPods, OnePlus Buds and JBL soundbars turn in the notch for a few seconds when they connect.")
+                    Text("AirPods, OnePlus Buds, JBL soundbars and Marshall Major IV headphones turn in the notch for a few seconds when they connect.")
                 }
                 .settingAnchor("deviceConnectAnimation")
                 Defaults.Toggle(key: .catchScreenshots) {

@@ -39,6 +39,62 @@ enum DeviceTextures {
         }
     }()
 
+    /// The headset's pebbled vinyl as a normal map: small domes scattered
+    /// from a fixed seed, so every launch draws the same grain. It tiles,
+    /// because the domes wrap round the edges.
+    static let vinylGrain: NSImage = {
+        let size = 256
+        var height = [Float](repeating: 0, count: size * size)
+        var seed: UInt32 = 0x9E37_79B9
+        func random() -> Float {
+            seed = seed &* 1_664_525 &+ 1_013_904_223
+            return Float(seed >> 8) / Float(1 << 24)
+        }
+        for _ in 0..<5600 {
+            let (column, row, radius) = (Int(random() * Float(size)), Int(random() * Float(size)), 1.4 + random() * 2.4)
+            for down in -4...4 {
+                for across in -4...4 {
+                    let reach = Float(across * across + down * down) / (radius * radius)
+                    guard reach < 1 else { continue }
+                    let index = (row + down + size) % size * size + (column + across + size) % size
+                    height[index] = max(height[index], (1 - reach).squareRoot())
+                }
+            }
+        }
+        guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: size, pixelsHigh: size, bitsPerSample: 8,
+                                            samplesPerPixel: 3, hasAlpha: false, isPlanar: false,
+                                            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+        else { return NSImage() }
+        func at(_ x: Int, _ y: Int) -> Float { height[(y + size) % size * size + (x + size) % size] }
+        for y in 0..<size {
+            for x in 0..<size {
+                let (slopeX, slopeY) = ((at(x - 1, y) - at(x + 1, y)) * 0.6, (at(x, y - 1) - at(x, y + 1)) * 0.6)
+                let length = (slopeX * slopeX + slopeY * slopeY + 1).squareRoot()
+                var pixel = [slopeX, slopeY, 1].map { Int(($0 / length * 0.5 + 0.5) * 255) }
+                bitmap.setPixel(&pixel, atX: x, y: y)
+            }
+        }
+        let image = NSImage(size: NSSize(width: size, height: size))
+        image.addRepresentation(bitmap)
+        return image
+    }()
+
+    /// The white script across each headset cup. Snell Roundhand ships with
+    /// macOS and is the nearest bold script to the real badge.
+    static let marshallScript: NSImage = {
+        NSImage(size: NSSize(width: 1040, height: 360), flipped: false) { rect in
+            let font = NSFont(name: "SnellRoundhand-Black", size: 256)
+                ?? NSFontManager.shared.convert(.systemFont(ofSize: 232, weight: .bold), toHaveTrait: .italicFontMask)
+            let text = NSAttributedString(string: "Marshall", attributes: [
+                .font: font,
+                .foregroundColor: NSColor(white: 0.95, alpha: 1),
+            ])
+            let size = text.size()
+            text.draw(at: NSPoint(x: (rect.width - size.width) / 2, y: (rect.height - size.height) / 2))
+            return true
+        }
+    }()
+
     static let oneplusLogo: NSImage = {
         NSImage(size: NSSize(width: 400, height: 60), flipped: false) { rect in
             let text = NSAttributedString(string: "ONEPLUS", attributes: [

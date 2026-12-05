@@ -4,7 +4,7 @@ import SwiftUI
 /// The audio devices Visor shows a model for. Anything else that connects
 /// is left alone: an unknown speaker has no model to turn.
 enum DeviceKind: CaseIterable {
-    case airpods, oneplusBuds, jblBar
+    case airpods, oneplusBuds, jblBar, marshallMajor
 
     init?(deviceName: String) {
         let name = deviceName.lowercased()
@@ -14,6 +14,8 @@ enum DeviceKind: CaseIterable {
             self = .oneplusBuds
         } else if name.contains("jbl cinema") || name.contains("jbl bar") {
             self = .jblBar
+        } else if name.contains("major iv") {
+            self = .marshallMajor
         } else {
             return nil
         }
@@ -24,6 +26,7 @@ enum DeviceKind: CaseIterable {
         case .airpods: Color(white: 0.9)
         case .oneplusBuds: Color(red: 0.25, green: 0.5, blue: 1)
         case .jblBar: Color(red: 1, green: 0.45, blue: 0.1)
+        case .marshallMajor: Color(red: 0.85, green: 0.66, blue: 0.36)
         }
     }
 
@@ -35,6 +38,7 @@ enum DeviceKind: CaseIterable {
         switch self {
         case .airpods, .oneplusBuds: 1.35
         case .jblBar: 0.95
+        case .marshallMajor: 1.6
         }
     }
 }

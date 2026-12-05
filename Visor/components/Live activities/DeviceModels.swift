@@ -92,6 +92,7 @@ enum DeviceModels {
         case .airpods: airpods()
         case .oneplusBuds: oneplusBuds()
         case .jblBar: jblBar()
+        case .marshallMajor: marshallMajor()
         }
     }
 
@@ -238,6 +239,369 @@ enum DeviceModels {
             root.addChildNode(foot)
         }
         return wrapped(root)
+    }
+
+    // MARK: Marshall Major IV
+
+    /// On-ear and foldable, shown at rest as it sits on a desk: compact and
+    /// round, the band the top of a circle and the boxy cups, leaning in
+    /// until their cushions meet, the bottom of it. Each cup hangs in a wire
+    /// yoke from a block at the band's end. Pebbled black vinyl, a smooth
+    /// inset panel on each cup, the brass knob on the right. It arrives
+    /// folded, swings its cups down into place, then the knob is pressed and
+    /// the light blinks as if pairing.
+    private static func marshallMajor() -> SCNNode {
+        let vinyl = material(NSColor(white: 0.075, alpha: 1), roughness: 0.6)
+        vinyl.normal.contents = DeviceTextures.vinylGrain
+        vinyl.normal.intensity = 0.7
+        vinyl.normal.wrapS = .repeat
+        vinyl.normal.wrapT = .repeat
+        vinyl.normal.contentsTransform = SCNMatrix4MakeScale(6, 6, 1)
+        let parts = MajorParts(
+            vinyl: vinyl,
+            smooth: material(NSColor(white: 0.055, alpha: 1), roughness: 0.4, clearCoat: 0.3),
+            frame: material(NSColor(white: 0.04, alpha: 1), roughness: 0.3, clearCoat: 0.7),
+            leather: material(NSColor(white: 0.085, alpha: 1), roughness: 0.45, clearCoat: 0.2),
+            steel: material(NSColor(white: 0.32, alpha: 1), metalness: 1, roughness: 0.3),
+            wire: material(NSColor(white: 0.13, alpha: 1), metalness: 1, roughness: 0.35),
+            brass: material(NSColor(red: 0.84, green: 0.66, blue: 0.38, alpha: 1), metalness: 1, roughness: 0.24),
+            seam: material(NSColor(white: 0.015, alpha: 1), roughness: 0.85)
+        )
+        let root = SCNNode()
+        // Solved together: the cup panels lie on the band's outer circle
+        // (0.42), leaning just enough for the cushions to meet at the bottom.
+        // The band runs on 0.2 rad past level; each cup's pivot sits where the
+        // yoke's legs reach, inward of and below the fold.
+        let radius: CGFloat = 0.397
+        let bandEnd: CGFloat = -0.2
+        let lean: CGFloat = 0.836
+        let pivot = SCNVector3(-0.119, -0.17, 0)
+
+        root.addChildNode(SCNNode(geometry: shape(arch(radius: radius, thickness: 0.046, from: bandEnd),
+                                                  depth: 0.1, chamfer: 0.018, parts.vinyl)))
+        // Piping along both edges, and the softer pad under the crown. Matte:
+        // in gloss the piping caught the studio light as a white hoop side-on.
+        for edge: CGFloat in [-1, 1] {
+            let piping = SCNNode(geometry: shape(arch(radius: radius, thickness: 0.052, from: bandEnd),
+                                                 depth: 0.007, chamfer: 0.003, parts.leather))
+            piping.position.z = 0.047 * edge
+            root.addChildNode(piping)
+        }
+        root.addChildNode(SCNNode(geometry: shape(arch(radius: radius - 0.04, thickness: 0.034, from: 0.38),
+                                                  depth: 0.074, chamfer: 0.016, parts.leather)))
+
+        for side: CGFloat in [-1, 1] {
+            // Each end of the band, turned to run on along its curve.
+            let end = SCNNode()
+            end.position = SCNVector3(side * radius * cos(bandEnd), radius * sin(bandEnd), 0)
+            end.eulerAngles.z = bandEnd * side
+            end.addChildNode(majorHinge(side: side, parts: parts))
+
+            let fold = SCNNode()
+            fold.position.y = -0.035
+            let mirrored = SCNVector3(pivot.x * side, pivot.y, 0)
+            fold.addChildNode(majorYoke(to: mirrored, parts: parts))
+            // The cup turns in the yoke, from the band's angle to its own lean.
+            let swing = SCNNode()
+            swing.position = mirrored
+            swing.eulerAngles.z = -(lean + bandEnd) * side
+            swing.addChildNode(majorCup(side: side, parts: parts))
+            fold.addChildNode(swing)
+            end.addChildNode(fold)
+            root.addChildNode(end)
+
+            // Folded by the first action, not here: the scene sizes its shadow
+            // from the bounding box, which must be the headset at rest. The
+            // overshoot swings outward, so the cushions never press through.
+            let folded = SCNAction.rotateTo(x: 0, y: 0, z: -1.35 * side, duration: 0)
+            let unfold = SCNAction.rotateTo(x: 0, y: 0, z: 0, duration: 0.6)
+            unfold.timingFunction = { t in 1 + 2.4 * pow(t - 1, 3) + 1.4 * pow(t - 1, 2) }
+            fold.runAction(.sequence([folded, .wait(duration: side < 0 ? 0.25 : 0.35), unfold]))
+        }
+        // Centred: the band's top is 0.42 up, the cups' feet 0.45 down.
+        root.position.y = 0.016
+        return wrapped(root)
+    }
+
+    private struct MajorParts {
+        let vinyl, smooth, frame, leather, steel, wire, brass, seam: SCNMaterial
+    }
+
+    /// The block that caps one end of the band: a steel ferrule where the
+    /// band goes in, the fold pin through it and a screw on its outer face.
+    private static func majorHinge(side: CGFloat, parts: MajorParts) -> SCNNode {
+        let hinge = SCNNode()
+        let block = SCNNode(geometry: SCNBox(width: 0.066, height: 0.06, length: 0.11, chamferRadius: 0.014))
+        block.geometry?.firstMaterial = parts.vinyl
+        block.position.y = -0.025
+        hinge.addChildNode(block)
+        let ferrule = SCNNode(geometry: SCNBox(width: 0.056, height: 0.012, length: 0.106, chamferRadius: 0.004))
+        ferrule.geometry?.firstMaterial = parts.steel
+        ferrule.position.y = 0.004
+        hinge.addChildNode(ferrule)
+        let pin = SCNNode(geometry: SCNCylinder(radius: 0.013, height: 0.114))
+        pin.geometry?.firstMaterial = parts.frame
+        pin.eulerAngles.x = .pi / 2
+        pin.position.y = -0.035
+        hinge.addChildNode(pin)
+        let screw = SCNNode(geometry: SCNCylinder(radius: 0.009, height: 0.004))
+        screw.geometry?.firstMaterial = parts.frame
+        screw.eulerAngles.z = .pi / 2
+        screw.position = SCNVector3(0.033 * side, -0.022, 0)
+        hinge.addChildNode(screw)
+        return hinge
+    }
+
+    /// The wire yoke: two rods out of the block that spread to clear the cup,
+    /// then run down to pivots on its front and back, capped there.
+    private static func majorYoke(to pivot: SCNVector3, parts: MajorParts) -> SCNNode {
+        let yoke = SCNNode()
+        for face: Float in [-1, 1] {
+            let path = rounded([
+                SIMD3(0, 0.03, 0.03 * face),
+                SIMD3(0, -0.06, 0.03 * face),
+                SIMD3(0, -0.06, 0.215 * face),
+                SIMD3(Float(pivot.x), Float(pivot.y), 0.215 * face),
+            ], radius: 0.028)
+            yoke.addChildNode(tube(path, radius: 0.0065, parts.wire))
+
+            let cap = SCNCylinder(radius: 0.024, height: 0.014)
+            cap.radialSegmentCount = 64
+            let capNode = SCNNode(geometry: cap)
+            capNode.geometry?.firstMaterial = parts.frame
+            capNode.eulerAngles.x = .pi / 2
+            capNode.position = SCNVector3(pivot.x, pivot.y, CGFloat(0.209 * face))
+            yoke.addChildNode(capNode)
+            let bolt = SCNNode(geometry: SCNCylinder(radius: 0.009, height: 0.018))
+            bolt.geometry?.firstMaterial = parts.steel
+            bolt.eulerAngles.x = .pi / 2
+            bolt.position = capNode.position
+            yoke.addChildNode(bolt)
+        }
+        return yoke
+    }
+
+    /// One cup, its outer face toward `side`, centred on its pivots: a grained
+    /// shell, the smooth inset panel, a square cushion round the speaker
+    /// cloth, and on the right the knob and its light.
+    private static func majorCup(side: CGFloat, parts: MajorParts) -> SCNNode {
+        let cup = SCNNode()
+        // Shapes extrude along their own z; a quarter turn points that ear to ear.
+        func across(_ outline: NSBezierPath, depth: CGFloat, chamfer: CGFloat, _ body: SCNMaterial, at x: CGFloat) {
+            let node = SCNNode(geometry: shape(outline, depth: depth, chamfer: chamfer, body))
+            node.eulerAngles.y = .pi / 2
+            node.position.x = x * side
+            cup.addChildNode(node)
+        }
+        across(roundedRect(0.4, 0.42, corner: 0.09), depth: 0.13, chamfer: 0.03, parts.vinyl, at: 0)
+        // The parting line between the shell's two halves.
+        across(roundedRect(0.404, 0.424, corner: 0.092, hole: 0.008), depth: 0.004, chamfer: 0.0015, parts.seam, at: -0.02)
+        // The panel sits in a shallow groove, proud of it.
+        across(roundedRect(0.334, 0.354, corner: 0.085, hole: 0.008), depth: 0.01, chamfer: 0.002, parts.seam, at: 0.064)
+        across(roundedRect(0.32, 0.34, corner: 0.078), depth: 0.014, chamfer: 0.006, parts.smooth, at: 0.068)
+        across(roundedRect(0.4, 0.42, corner: 0.1, hole: 0.1, innerCorner: 0.075), depth: 0.075, chamfer: 0.034,
+               parts.leather, at: -0.1025)
+        // The stitched seam round the cushion's widest point.
+        across(roundedRect(0.406, 0.426, corner: 0.103, hole: 0.01), depth: 0.004, chamfer: 0.0015, parts.seam, at: -0.1025)
+
+        cup.addChildNode(majorScript(side: side))
+
+        // Sits back inside the cushion, as the driver cover does.
+        let clothShape = SCNPlane(width: 0.22, height: 0.24)
+        clothShape.cornerRadius = 0.075
+        let cloth = SCNNode(geometry: clothShape)
+        let fabric = material(DeviceTextures.perforation, roughness: 0.9)
+        fabric.diffuse.wrapS = .repeat
+        fabric.diffuse.wrapT = .repeat
+        fabric.diffuse.contentsTransform = SCNMatrix4MakeScale(24, 26, 1)
+        fabric.isDoubleSided = true
+        cloth.geometry?.firstMaterial = fabric
+        cloth.eulerAngles.y = -.pi / 2 * side
+        cloth.position.x = -0.085 * side
+        cup.addChildNode(cloth)
+
+        if side > 0 {
+            majorControls(on: cup, parts: parts)
+        } else {
+            majorSocket(on: cup, parts: parts)
+        }
+        return cup
+    }
+
+    /// The right cup's knob, status light and USB-C port.
+    private static func majorControls(on cup: SCNNode, parts: MajorParts) {
+        let knob = majorKnob(parts: parts)
+        knob.position = SCNVector3(0.075, -0.115, -0.1)
+        cup.addChildNode(knob)
+        // Pressed to power on, just after the cups lock open.
+        let push = SCNAction.moveBy(x: -0.006, y: 0, z: 0, duration: 0.07)
+        let release = SCNAction.moveBy(x: 0.006, y: 0, z: 0, duration: 0.16)
+        release.timingMode = .easeOut
+        knob.runAction(.sequence([.wait(duration: 1.0), push, release]))
+
+        let led = SCNNode(geometry: SCNSphere(radius: 0.0065))
+        led.geometry?.firstMaterial = unlit(NSColor(white: 1, alpha: 1))
+        led.position = SCNVector3(0.076, -0.045, -0.1)
+        led.opacity = 0
+        let blink = SCNAction.sequence([.fadeIn(duration: 0.06), .wait(duration: 0.14), .fadeOut(duration: 0.1), .wait(duration: 0.16)])
+        led.runAction(.sequence([.wait(duration: 1.1), .repeat(blink, count: 3), .fadeOpacity(to: 0.7, duration: 0.3)]))
+        cup.addChildNode(led)
+
+        let surround = SCNNode(geometry: SCNCapsule(capRadius: 0.0115, height: 0.04))
+        surround.geometry?.firstMaterial = parts.steel
+        surround.eulerAngles.x = .pi / 2
+        surround.position = SCNVector3(0, -0.2075, 0.03)
+        cup.addChildNode(surround)
+        let usb = SCNNode(geometry: SCNCapsule(capRadius: 0.0085, height: 0.034))
+        usb.geometry?.firstMaterial = unlit(NSColor(white: 0.02, alpha: 1))
+        usb.eulerAngles.x = .pi / 2
+        usb.position = SCNVector3(0, -0.2085, 0.03)
+        cup.addChildNode(usb)
+    }
+
+    /// The left cup's 3.5 mm socket in its brass ring, and the call mic beside it.
+    private static func majorSocket(on cup: SCNNode, parts: MajorParts) {
+        let hole = unlit(NSColor(white: 0.02, alpha: 1))
+        let collar = SCNCylinder(radius: 0.017, height: 0.01)
+        collar.radialSegmentCount = 64
+        let ring = SCNNode(geometry: collar)
+        ring.geometry?.firstMaterial = parts.brass
+        ring.position = SCNVector3(0, -0.21, 0.03)
+        cup.addChildNode(ring)
+        let jack = SCNNode(geometry: SCNCylinder(radius: 0.009, height: 0.012))
+        jack.geometry?.firstMaterial = hole
+        jack.position = SCNVector3(0, -0.2105, 0.03)
+        cup.addChildNode(jack)
+        let mic = SCNNode(geometry: SCNSphere(radius: 0.0045))
+        mic.geometry?.firstMaterial = hole
+        mic.position = SCNVector3(0, -0.209, -0.04)
+        cup.addChildNode(mic)
+    }
+
+    /// The white script across a cup's panel. Unlit, like the OnePlus
+    /// lettering: lit white went grey against the vinyl. The quarter turn
+    /// toward `side` keeps it reading left to right on both cups.
+    private static func majorScript(side: CGFloat) -> SCNNode {
+        let lettering = unlit(DeviceTextures.marshallScript)
+        lettering.transparencyMode = .aOne
+        let script = SCNNode(geometry: SCNPlane(width: 0.27, height: 0.093))
+        script.geometry?.firstMaterial = lettering
+        script.eulerAngles.y = .pi / 2 * side
+        script.position = SCNVector3(0.0755 * side, 0.03, 0)
+        return script
+    }
+
+    /// The brass joystick: a knurled barrel on a dark collar, its face polished.
+    private static func majorKnob(parts: MajorParts) -> SCNNode {
+        let knob = SCNNode()
+        func axial(_ radius: CGFloat, _ height: CGFloat, _ body: SCNMaterial, at x: CGFloat) {
+            let barrel = SCNCylinder(radius: radius, height: height)
+            barrel.radialSegmentCount = 72
+            let node = SCNNode(geometry: barrel)
+            node.geometry?.firstMaterial = body
+            node.eulerAngles.z = .pi / 2
+            node.position.x = x
+            knob.addChildNode(node)
+        }
+        axial(0.043, 0.008, parts.frame, at: 0.002)
+        axial(0.034, 0.03, parts.brass, at: 0.019)
+        axial(0.029, 0.004, material(NSColor(red: 0.9, green: 0.74, blue: 0.46, alpha: 1), metalness: 1, roughness: 0.12), at: 0.035)
+        let ridge = SCNBox(width: 0.026, height: 0.005, length: 0.005, chamferRadius: 0.001)
+        ridge.firstMaterial = parts.brass
+        for step in 0..<32 {
+            let angle = CGFloat(step) / 32 * 2 * .pi
+            let groove = SCNNode(geometry: ridge)
+            groove.position = SCNVector3(0.019, 0.034 * cos(angle), 0.034 * sin(angle))
+            groove.eulerAngles.x = angle
+            knob.addChildNode(groove)
+        }
+        return knob
+    }
+
+    /// The headband's side profile: a circular strip `thickness` thick,
+    /// from `from` radians (below level when negative) over the crown to
+    /// the mirror angle on the other side.
+    private static func arch(radius: CGFloat, thickness: CGFloat, from: CGFloat) -> NSBezierPath {
+        let steps = 160
+        func point(_ i: Int, _ offset: CGFloat) -> NSPoint {
+            let angle = from + (CGFloat.pi - 2 * from) * CGFloat(i) / CGFloat(steps)
+            return NSPoint(x: (radius + offset) * cos(angle), y: (radius + offset) * sin(angle))
+        }
+        let path = NSBezierPath()
+        path.move(to: point(0, thickness / 2))
+        (1...steps).forEach { path.line(to: point($0, thickness / 2)) }
+        (0...steps).reversed().forEach { path.line(to: point($0, -thickness / 2)) }
+        path.close()
+        return path
+    }
+
+    /// A rounded rectangle centred on the origin; `hole` cuts it into a ring
+    /// that wide, its opening rounded by `innerCorner` if given.
+    private static func roundedRect(_ width: CGFloat, _ height: CGFloat, corner: CGFloat, hole: CGFloat = 0,
+                                    innerCorner: CGFloat? = nil) -> NSBezierPath {
+        let rect = NSRect(x: -width / 2, y: -height / 2, width: width, height: height)
+        let path = NSBezierPath(roundedRect: rect, xRadius: corner, yRadius: corner)
+        if hole > 0 {
+            let inner = innerCorner ?? corner - hole * 0.6
+            path.append(NSBezierPath(roundedRect: rect.insetBy(dx: hole, dy: hole), xRadius: inner, yRadius: inner).reversed)
+        }
+        return path
+    }
+
+    /// A polyline with each inner corner swapped for a curve `radius` long
+    /// either side of it, sampled finely enough for a tube to look bent.
+    private static func rounded(_ corners: [SIMD3<Float>], radius: Float) -> [SIMD3<Float>] {
+        guard corners.count > 2 else { return corners }
+        var points = [corners[0]]
+        for index in 1..<(corners.count - 1) {
+            let (before, corner, after) = (corners[index - 1], corners[index], corners[index + 1])
+            let start = corner + simd_normalize(before - corner) * min(radius, simd_distance(before, corner) / 2)
+            let finish = corner + simd_normalize(after - corner) * min(radius, simd_distance(after, corner) / 2)
+            for step in 0...8 {
+                let t = Float(step) / 8
+                points.append((1 - t) * (1 - t) * start + 2 * (1 - t) * t * corner + t * t * finish)
+            }
+        }
+        points.append(corners[corners.count - 1])
+        return points
+    }
+
+    /// A round rod along `points`: a cylinder per segment and a ball at each joint.
+    private static func tube(_ points: [SIMD3<Float>], radius: CGFloat, _ body: SCNMaterial) -> SCNNode {
+        let rod = SCNNode()
+        for (start, finish) in zip(points, points.dropFirst()) where simd_distance(start, finish) > 0.0001 {
+            let segment = SCNCylinder(radius: radius, height: CGFloat(simd_distance(start, finish)))
+            segment.radialSegmentCount = 24
+            segment.firstMaterial = body
+            let node = SCNNode(geometry: segment)
+            node.simdPosition = (start + finish) / 2
+            node.simdOrientation = simd_quatf(from: SIMD3(0, 1, 0), to: simd_normalize(finish - start))
+            rod.addChildNode(node)
+        }
+        let joint = SCNSphere(radius: radius)
+        joint.segmentCount = 16
+        joint.firstMaterial = body
+        for point in points.dropFirst().dropLast() {
+            let node = SCNNode(geometry: joint)
+            node.simdPosition = point
+            rod.addChildNode(node)
+        }
+        return rod
+    }
+
+    /// Extrudes a profile with its edges rolled round, not cut flat. Both
+    /// flatnesses are fine enough that corners and edges render smooth.
+    private static func shape(_ path: NSBezierPath, depth: CGFloat, chamfer: CGFloat, _ body: SCNMaterial) -> SCNShape {
+        path.flatness = 0.0008
+        let shape = SCNShape(path: path, extrusionDepth: depth)
+        shape.chamferRadius = chamfer
+        let round = NSBezierPath()
+        round.move(to: NSPoint(x: 0, y: 1))
+        round.curve(to: NSPoint(x: 1, y: 0), controlPoint1: NSPoint(x: 0.55, y: 1), controlPoint2: NSPoint(x: 1, y: 0.55))
+        round.flatness = 0.01
+        shape.chamferProfile = round
+        shape.firstMaterial = body
+        return shape
     }
 
     // MARK: Shared parts
