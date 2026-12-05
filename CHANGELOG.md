@@ -4,6 +4,12 @@ What changed in each Visor release. Downloads are on the [Releases](https://gith
 
 Versions are `MAJOR.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 
+## 3.18.2 (build 71) · 2026-12-05
+
+- **An alert when a timer ends.** Turn on "Alert when a timer ends" in Settings and a finished timer opens out of the notch, like the iPhone's Dynamic Island: "Timer · Done" with Repeat and Stop. The chime keeps ringing until you answer it, for up to a minute, and hovering the notch leaves the alert in place so its buttons are easy to reach. Off by default; with it off, the timer ends with a bell and one chime as before.
+- **A calmer lock screen.** With the Lyrics look on, a new song no longer slides the cover to the middle and back while its lyrics are found; three dots wait where the first line will be. The last song's lyrics clear the moment the song changes, the lyrics come in only once the cover has moved aside, and a new cover, or the sharp version of a blurry one, fades in.
+- **One lock screen player.** If two copies of Visor are running, only the first one draws on the lock screen, so the player and lyrics are never shown twice.
+
 ## 3.18.1 (build 70) · 2026-12-05
 
 - **Lyrics and a sharp cover for songs with several artists.** YouTube Music lists a song's artists as "A, B and C", and with that wording neither the lyrics nor the sharper cover were found, so songs like Only Mine by Darshan Raval had no lyrics and a blurry 120-pixel cover on the lock screen. Both are found now.
