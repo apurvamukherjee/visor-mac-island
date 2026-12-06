@@ -349,7 +349,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             }
             if kind.hasBattery {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 5.2) {
-                    DeviceMonitor.shared.preview(kind, name: name, battery: kind == .marshallMajor
+                    DeviceMonitor.shared.preview(kind, name: name, battery: [.marshallMajor, .sonyUltWear].contains(kind)
                         ? DeviceBattery(main: 82) : DeviceBattery(left: 90, right: 88, caseLevel: 64))
                 }
             }

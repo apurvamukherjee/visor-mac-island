@@ -51,10 +51,10 @@ enum DeviceModels {
         let (low, high) = model.boundingBox
         let footprint = CGFloat(max(high.x - low.x, high.z - low.z)) * CGFloat(kind.scale)
 
-        if kind == .jblBar {
-            slideIn(model, scale: kind.scale)
-        } else {
-            turnIn(model, scale: kind.scale)
+        switch kind {
+        case .jblBar: slideIn(model, scale: kind.scale)
+        case .sonyUltWear: dropIn(model, scale: kind.scale)
+        case .airpods, .oneplusBuds, .marshallMajor: turnIn(model, scale: kind.scale)
         }
         scene.rootNode.addChildNode(model)
 
@@ -129,6 +129,7 @@ enum DeviceModels {
         case .oneplusBuds: oneplusBuds()
         case .jblBar: jblBar()
         case .marshallMajor: marshallMajor()
+        case .sonyUltWear: sonyUltWear()
         }
     }
 

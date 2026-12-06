@@ -7,9 +7,10 @@ import SceneKit
 import SwiftUI
 
 /// What the closed notch grows into when AirPods, OnePlus Buds, the JBL
-/// soundbar or a Marshall Major IV connect: the device's model under the
-/// notch with its name. The OnePlus Buds and the soundbar have stages of
-/// their own; AirPods and the headset share the model-left layout.
+/// soundbar, a Marshall Major IV or a Sony ULT WEAR connect: the device's
+/// model under the notch with its name. The OnePlus Buds, the soundbar and
+/// the ULT WEAR have stages of their own; AirPods and the Marshall share
+/// the model-left layout.
 struct DeviceLiveActivity: View {
     let device: DeviceMonitor.Connected
     /// The hardware notch's height, kept clear so nothing hides behind it.
@@ -31,6 +32,10 @@ struct DeviceLiveActivity: View {
                 JBLStage(device: device)
                     .padding(.horizontal, 16)
                     .padding(.bottom, 8)
+            case .sonyUltWear:
+                SonyStage(device: device)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 10)
             case .airpods, .marshallMajor:
                 modelLeft
             }
