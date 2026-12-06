@@ -4,6 +4,10 @@ What changed in each Visor release. Downloads are on the [Releases](https://gith
 
 Versions are `MAJOR.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 
+## 4.3.0 (build 79) · 2026-12-07
+
+- **The Sony ULT WEAR, drawn in 3D.** When a ULT WEAR connects, the notch opens on a detailed Forest Gray model of it. It drops in with its cups turned flat to show their faces, the ULT button is pressed and rings pulse across the cup, then the cups swivel in and it turns to show its left side. The ULT button, the NC/AMB and power buttons, the ports and the pairing light sit where they do on the real headset, and SONY and ULT shimmer like its holographic foil. Beside it, SONY wipes on, ULT WEAR punches in, and Paired and the battery level follow.
+
 ## 4.2.1 (build 78) · 2026-12-06
 
 - **Lyrics fade at the edge, not cut.** On the lock screen, the softened lines around the one being sung were cut off in a hard straight line on their left side. Each line's blur now fades out evenly on every side.
